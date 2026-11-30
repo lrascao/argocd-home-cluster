@@ -49,11 +49,11 @@ spec:
           # payload recorded the CNI bridge and not the router. It looked
           # plausible and was useless.
           #
-          # That field has to be real, because which router a node leaves
-          # through is not stable: coredhcp's advanced-routing plugin picks one
-          # of the routers at random per client, so a node can change egress
-          # path on a DHCP renewal. Without the real gateway, one degraded
-          # router shows up as nothing but unexplained variance between runs.
+          # That field has to be real. Cluster egress goes through the VRRP
+          # virtual address rather than a fixed router, so the gateway in the
+          # payload is what says which router was forwarding when the number
+          # was taken -- and after a failover that is the difference between a
+          # throughput change you can explain and one you cannot.
           #
           # It also takes the test off the CNI's bridge and SNAT path, which is
           # the more honest place to measure "what the line does" from.

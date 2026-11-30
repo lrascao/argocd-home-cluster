@@ -41,13 +41,14 @@ views:
             {{ state_attr('sensor.internet_download_speed', 'server') }}.
 
             Measured from **{{ state_attr('sensor.internet_download_speed', 'node') }}**
-            leaving through router
+            via gateway
             **{{ state_attr('sensor.internet_download_speed', 'gateway') }}**,
             {{ relative_time(states.sensor.internet_download_speed.last_changed) }} ago.
 
-            Anything under 500 Mbit/s here is not congestion. Check the
+            Anything under 500 Mbit/s down is not congestion. Check the
             negotiated speed of the WAN port on the routers and of the ONT
-            uplink before assuming it is the ISP.
+            uplink before assuming it is the ISP. Upload sits at about 420
+            Mbit/s normally -- that is the plan, not a fault.
 
       - type: horizontal-stack
         cards:
@@ -65,16 +66,22 @@ views:
               red: 0
               yellow: 300
               green: 600
+          # Scaled to 500, not 1000, and with its own bands. The line is
+          # asymmetric: the first four runs on 2026-11-30 measured 423.8,
+          # 418.8, 419.2 and 420.5 Mbit/s up -- a 5 Mbit/s spread, which is a
+          # plan ceiling and not a fault. On a 0-1000 gauge with the download
+          # thresholds that would have sat permanently in the amber band and
+          # read as a problem that is not there.
           - type: gauge
             entity: sensor.internet_upload_speed
             name: Upload
             min: 0
-            max: 1000
+            max: 500
             needle: true
             severity:
               red: 0
-              yellow: 300
-              green: 600
+              yellow: 200
+              green: 350
 
       - type: glance
         title: Now
@@ -120,10 +127,11 @@ views:
       # sensor rather than entities of their own -- see the note in
       # ../values.yaml about json_attributes_topic.
       #
-      # `node` and `gateway` are not trivia: node1 and node3 leave through
-      # router2 and node2 through router3, so consecutive runs can measure two
-      # different paths. If readings split cleanly by gateway, the problem is a
-      # router and not the ISP.
+      # `node` and `gateway` are not trivia. Egress goes through the VRRP
+      # virtual address (192.168.3.254, router1 while it is master), so
+      # `gateway` says which router was forwarding when the number was taken.
+      # If readings split cleanly by gateway across a failover, the problem is
+      # a router and not the ISP.
       - type: entities
         title: Last test
         entities:

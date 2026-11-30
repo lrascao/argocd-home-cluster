@@ -29,15 +29,7 @@ data:
       args+=(-s "$SERVER_ID")
     fi
 
-    # Which router this node egresses through. node1/node3/node4 leave via
-    # router2 (192.168.3.252) and node2 via router3 (192.168.3.253), so two
-    # consecutive runs can measure two different paths to the internet. Recorded
-    # rather than controlled: if one router degrades on its own, this field is
-    # what tells you that, instead of the readings just getting noisy.
-    gw="$(ip route get 8.8.8.8 2>/dev/null | sed -n 's/.* via \([0-9.]*\) .*/\1/p' | head -1)"
-    gw="${gw:-unknown}"
-
-    echo "running speedtest on ${NODE} via ${gw}"
+    echo "running speedtest on ${NODE}"
 
     # Not `raw=$(speedtest ...)` on its own: under `set -e` a failure there
     # exits with the error text discarded, and "the sensor went unavailable and
@@ -48,6 +40,40 @@ data:
       cat /tmp/speedtest.err >&2
       exit "$rc"
     fi
+
+    # Which router the test actually left through, derived from the address the
+    # test itself talked to -- NOT from `ip route get 8.8.8.8`, which is what
+    # this did first and which is wrong here in a way that looks right.
+    #
+    # coredhcp runs on every node, and its advanced-routing plugin health-checks
+    # a router by installing a /32 route for its probe target and pinging it --
+    # and that target is 8.8.8.8. So `ip route get 8.8.8.8` on a node returns
+    # whichever router that node's coredhcp last probed, which is nothing to do
+    # with where its traffic goes. Measured 2026-11-30: node1/node2/node3
+    # reported .252/.251/.253 for 8.8.8.8 while all three were actually
+    # egressing through the same gateway, and node3's answer changed twice
+    # inside two minutes. Reading that route would have put a fabricated router
+    # in the payload and sent somebody to go and look at the wrong box.
+    #
+    # Asking for the route to the speedtest server's own address answers the
+    # question that actually matters: where did the traffic that produced this
+    # number actually go. Falls back to the default route if Ookla did not
+    # report an address.
+    #
+    # In practice this reads 192.168.3.254, the VRRP virtual address of
+    # vrrp-group 54, held by router1 at priority 200. So what the field tells
+    # you is which router is forwarding for the cluster -- and it will change
+    # on a VRRP failover, which is exactly when you want to know whether the
+    # throughput changed with it.
+    srv_ip="$(printf '%s' "$raw" | jq -r '.server.ip // empty')"
+    gw=""
+    if [ -n "$srv_ip" ]; then
+      gw="$(ip route get "$srv_ip" 2>/dev/null | sed -n 's/.* via \([0-9.]*\) .*/\1/p' | head -1)"
+    fi
+    if [ -z "$gw" ]; then
+      gw="$(ip route show default 2>/dev/null | sed -n 's/^default via \([0-9.]*\).*/\1/p' | head -1)"
+    fi
+    gw="${gw:-unknown}"
 
     # bandwidth is BYTES per second, so x8/1e6 for Mbit/s. Getting this wrong
     # is an eightfold error that still looks plausible on a gigabit line.
