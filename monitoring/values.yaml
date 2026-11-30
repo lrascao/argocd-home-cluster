@@ -1,1 +1,37 @@
 influxdb: {}
+
+# Periodic internet speed test, published to MQTT and read by Home Assistant.
+# The sensors and the dashboard that consume it are in the home-assistant app
+# (home-assistant/values.yaml and home-assistant/dashboards/network.yaml) --
+# this half only measures and publishes.
+speedtest:
+  # Every two hours at :07. The odd minute is to stay off the top of the hour,
+  # where the rest of the cluster's timers cluster.
+  #
+  # Cost per run, measured: a healthy gigabit result moves about 2.3 GB
+  # (download + upload), so twelve runs a day is roughly 28 GB/day. The test
+  # also saturates the WAN for ~20-30s, which on an unlucky evening is a
+  # GeForce Now session noticing. Both scale with how fast the line is: when
+  # it is capped at 100Mb a run costs about 210 MB instead.
+  #
+  # Ookla's CLI has no duration or single-direction flag -- the whole option
+  # set is help/version/servers/server-id/interface/ip/host/progress/
+  # precision/format/unit -- so there is no "short test" to ask for. The only
+  # dial is this schedule. '7 */4 * * *' halves the cost at the price of
+  # noticing a regression four hours later instead of two.
+  schedule: '7 */2 * * *'
+  timeZone: Europe/Lisbon
+
+  # Built from ansible-local-network/services/speedtest (make release). That
+  # directory and this line are two halves of one thing and nothing validates
+  # that they agree: bump both in the same change.
+  image: registry.88288338.xyz/speedtest:0.1.0
+
+  broker: mqtt.mqtt.svc.cluster.local
+  topic: speedtest/sensor/state
+
+  # Empty means Ookla picks the lowest-latency server, normally one in Lisbon.
+  # The server actually used is published in the payload and shown on the
+  # dashboard, so if you decide you want the series pinned to one server, read
+  # it off there and put the id here.
+  serverId: ""

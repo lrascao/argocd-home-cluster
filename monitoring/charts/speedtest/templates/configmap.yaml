@@ -1,0 +1,89 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: monitoring
+  name: speedtest
+data:
+  # The job's whole logic. It lives here rather than in the image so that a
+  # change to a topic name or a payload field is one commit in this repo,
+  # not an image rebuild plus a VERSION bump plus a second commit in
+  # ansible-local-network. The image is only the toolbox: speedtest,
+  # mosquitto_pub, jq, ip.
+  entrypoint.sh: |
+    #!/bin/bash
+    set -euo pipefail
+
+    BROKER="${BROKER:-mqtt.mqtt.svc.cluster.local}"
+    TOPIC="${TOPIC:-speedtest/sensor/state}"
+    NODE="${NODE_NAME:-unknown}"
+
+    args=(--accept-license --accept-gdpr -f json)
+    # Empty by default, which means Ookla picks the lowest-latency server --
+    # normally one in Lisbon. Set speedtest.serverId once you have seen which
+    # one it settles on if you want the series pinned to a single server; the
+    # trade-off is that a pinned server going away turns every run into a
+    # failure, where auto-select just moves on. Either way the server that was
+    # actually used is in the payload, so a change of server is visible on the
+    # dashboard rather than silently shifting the baseline.
+    if [ -n "${SERVER_ID:-}" ]; then
+      args+=(-s "$SERVER_ID")
+    fi
+
+    # Which router this node egresses through. node1/node3/node4 leave via
+    # router2 (192.168.3.252) and node2 via router3 (192.168.3.253), so two
+    # consecutive runs can measure two different paths to the internet. Recorded
+    # rather than controlled: if one router degrades on its own, this field is
+    # what tells you that, instead of the readings just getting noisy.
+    gw="$(ip route get 8.8.8.8 2>/dev/null | sed -n 's/.* via \([0-9.]*\) .*/\1/p' | head -1)"
+    gw="${gw:-unknown}"
+
+    echo "running speedtest on ${NODE} via ${gw}"
+
+    # Not `raw=$(speedtest ...)` on its own: under `set -e` a failure there
+    # exits with the error text discarded, and "the sensor went unavailable and
+    # the logs are empty" is a bad place to start debugging from.
+    if ! raw="$(speedtest "${args[@]}" 2>/tmp/speedtest.err)"; then
+      rc=$?
+      echo "speedtest failed (rc=${rc})" >&2
+      cat /tmp/speedtest.err >&2
+      exit "$rc"
+    fi
+
+    # bandwidth is BYTES per second, so x8/1e6 for Mbit/s. Getting this wrong
+    # is an eightfold error that still looks plausible on a gigabit line.
+    #
+    # interface.macAddr and interface.externalIp are deliberately dropped: they
+    # are in Ookla's output, they are of no use on a dashboard, and this message
+    # is published retained -- it would sit in the broker indefinitely.
+    payload="$(printf '%s' "$raw" | jq -c \
+      --arg node "$NODE" \
+      --arg gw "$gw" '
+      def r2: . * 100 | round | . / 100;
+      {
+        timestamp:       .timestamp,
+        download_mbps:   (((.download.bandwidth // 0) * 8 / 1000000) | r2),
+        upload_mbps:     (((.upload.bandwidth   // 0) * 8 / 1000000) | r2),
+        ping_ms:         ((.ping.latency // null) | if . == null then null else r2 end),
+        jitter_ms:       ((.ping.jitter  // null) | if . == null then null else r2 end),
+        packet_loss_pct: ((.packetLoss // null) | if . == null then null else r2 end),
+        data_used_mb:    ((((.download.bytes // 0) + (.upload.bytes // 0)) / 1000000) | round),
+        server:          ((.server.name // "?") + " - " + (.server.location // "?")),
+        server_id:       (.server.id // null),
+        isp:             (.isp // null),
+        node:            $node,
+        gateway:         $gw,
+        result_url:      (.result.url // null)
+      }')"
+
+    echo "$payload"
+
+    # Retained, like daikin/sensor/state: Home Assistant restarts far more
+    # often than this job runs, and without the retain flag every HA restart
+    # would blank these sensors until the next run up to two hours later.
+    # The broker has persistence on (see mqtt/configmap.yaml), so the retained
+    # value also survives a broker restart.
+    #
+    # Note this topic is NOT bridged to AWS IoT -- that bridge forwards only
+    # $aws/things/#.
+    mosquitto_pub -h "$BROKER" -t "$TOPIC" -r -m "$payload"
+    echo "published to ${TOPIC} on ${BROKER}"

@@ -13,3 +13,6 @@ dependencies:
 - name: prometheus
   version: 0.0.1
   repository: "file://charts/prometheus"
+- name: speedtest
+  version: 0.0.1
+  repository: "file://charts/speedtest"

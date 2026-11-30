@@ -203,6 +203,17 @@ home-assistant:
             title: Tablet
             icon: mdi:tablet
             show_in_sidebar: false
+          # Unlike the two above, this one was born in YAML -- it has never had
+          # a .storage entry, so it needed no deletion in Settings first and
+          # cannot collide on its url_path. The hyphen in `dashboard-network`
+          # is required: _validate_url_slug rejects a url_path without one,
+          # which is why `map` can never move here.
+          dashboard-network:
+            mode: yaml
+            filename: dashboards/network.yaml
+            title: Network
+            icon: mdi:speedometer
+            show_in_sidebar: true
 
       mqtt:
         sensor:
@@ -285,6 +296,107 @@ home-assistant:
               name: "Daikin Altherma"
               manufacturer: "Daikin"
 
+          # The internet speed test. Published every two hours by the CronJob in
+          # the monitoring app (monitoring/charts/speedtest), which runs Ookla's
+          # CLI and reduces its output to one retained JSON message.
+          #
+          # This exists because the whole house dropped to 100 Mbit/s some time
+          # before 2026-11-28 and nothing noticed until GeForce Now refused to
+          # start. There was no record of what the line normally does, so there
+          # was nothing to compare a measurement against.
+          #
+          # Declared here rather than by MQTT discovery, for the reason the
+          # Daikin block above documents at length: a publisher that sends its
+          # discovery configs once at startup loses its entities permanently the
+          # first time the broker's retained store is wiped. A CronJob is a
+          # once-at-startup publisher, twelve times a day.
+          #
+          # expire_after is 16200s, which is two missed runs plus a margin. One
+          # failed run is ordinary -- a busy test server, a transient DNS
+          # failure -- and should not blank the dashboard; two in a row means
+          # the job itself has stopped. Without it a dead CronJob leaves these
+          # sensors showing their last good value forever, which is exactly the
+          # failure mode this whole feature exists to end.
+          #
+          # json_attributes_topic is on the download sensor only: the server,
+          # the ISP, which node ran the test, which router it left through, the
+          # packet loss and the public result URL all hang off that one entity
+          # instead of being duplicated onto five.
+          - name: "Internet download speed"
+            unique_id: internet_download_speed
+            state_topic: "speedtest/sensor/state"
+            value_template: "{{ `{{ value_json.download_mbps }}` }}"
+            json_attributes_topic: "speedtest/sensor/state"
+            device_class: data_rate
+            state_class: measurement
+            unit_of_measurement: "Mbit/s"
+            expire_after: 16200
+            device:
+              identifiers:
+                - internet_speedtest
+              name: "Internet connection"
+              manufacturer: "Ookla"
+          - name: "Internet upload speed"
+            unique_id: internet_upload_speed
+            state_topic: "speedtest/sensor/state"
+            value_template: "{{ `{{ value_json.upload_mbps }}` }}"
+            device_class: data_rate
+            state_class: measurement
+            unit_of_measurement: "Mbit/s"
+            expire_after: 16200
+            device:
+              identifiers:
+                - internet_speedtest
+              name: "Internet connection"
+              manufacturer: "Ookla"
+          # No device_class on latency or jitter. `duration` is the only one
+          # that would fit and it makes Home Assistant render these as times
+          # rather than as a number of milliseconds, which reads badly for a
+          # ping. state_class alone is enough for long-term statistics.
+          - name: "Internet latency"
+            unique_id: internet_latency
+            state_topic: "speedtest/sensor/state"
+            value_template: "{{ `{{ value_json.ping_ms }}` }}"
+            state_class: measurement
+            unit_of_measurement: "ms"
+            expire_after: 16200
+            device:
+              identifiers:
+                - internet_speedtest
+              name: "Internet connection"
+              manufacturer: "Ookla"
+          - name: "Internet jitter"
+            unique_id: internet_jitter
+            state_topic: "speedtest/sensor/state"
+            value_template: "{{ `{{ value_json.jitter_ms }}` }}"
+            state_class: measurement
+            unit_of_measurement: "ms"
+            expire_after: 16200
+            device:
+              identifiers:
+                - internet_speedtest
+              name: "Internet connection"
+              manufacturer: "Ookla"
+          # What the measurement itself costs. A full Ookla run on a healthy
+          # gigabit line moves about 2.3 GB, so this is roughly 28 GB/day at a
+          # two-hour schedule -- worth being able to see rather than estimate,
+          # and the number to look at first if the schedule is ever argued
+          # about. It falls with the line speed: a run against a 100 Mbit/s
+          # cap costs about 210 MB.
+          - name: "Internet speedtest data used"
+            unique_id: internet_speedtest_data_used
+            state_topic: "speedtest/sensor/state"
+            value_template: "{{ `{{ value_json.data_used_mb }}` }}"
+            device_class: data_size
+            state_class: measurement
+            unit_of_measurement: "MB"
+            expire_after: 16200
+            device:
+              identifiers:
+                - internet_speedtest
+              name: "Internet connection"
+              manufacturer: "Ookla"
+
       # Moved here from a UI template helper, which is why there is a unique_id
       # and why the entity registry already knows this name. History follows the
       # entity_id rather than the unique_id, so deleting that helper and letting
@@ -351,4 +463,42 @@ home-assistant:
                   None
                 {% else %}
                   {{ `{{ (((sup - oda) / (eta - oda)) * 100) | round(0) }}` }}
+                {% endif %}
+
+        # One entity whose only job is to answer "is the line slow right now".
+        #
+        # A dashboard still has to be looked at, and the 100 Mbit/s episode went
+        # unnoticed for days precisely because nothing was watching. So the
+        # condition gets to be a first-class entity that an automation can
+        # trigger on, rather than a threshold drawn on a gauge.
+        #
+        # 500 sits between the two things this has to tell apart: a healthy line
+        # measured 931 Mbit/s down from node1 on 2026-11-30, and the fault reads
+        # about 94. Anything under 500 is not congestion, it is a renegotiated
+        # link or a throttle somewhere. Readings between 500 and 900 do happen
+        # on an evening peak or against a busy test server, and deliberately do
+        # not trip this.
+        #
+        # device_class problem so it reads Problem/OK rather than On/Off.
+        #
+        # The guard is in availability and not in the state template, for the
+        # reason the HRV sensor above documents: a state template that returns
+        # the string "unavailable" leaves the entity `unknown` instead. When the
+        # speed sensor has expired there is no answer to give, and "no answer"
+        # is a different thing from "not degraded" -- a silently OK problem
+        # sensor sitting on top of a dead CronJob would be the worst outcome
+        # available here.
+        - binary_sensor:
+            - name: "Internet degraded"
+              unique_id: internet_degraded
+              device_class: problem
+              availability: |-
+                {% set d = states('sensor.internet_download_speed') | float(none) %}
+                {{ `{{ d is not none }}` }}
+              state: |-
+                {% set d = states('sensor.internet_download_speed') | float(none) %}
+                {% if d is none %}
+                  false
+                {% else %}
+                  {{ `{{ d < 500 }}` }}
                 {% endif %}

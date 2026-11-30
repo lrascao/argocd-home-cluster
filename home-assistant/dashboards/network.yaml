@@ -1,0 +1,182 @@
+# What the internet connection is doing now, and what it normally does.
+#
+# Source of truth. ../templates/dashboards-configmap.yaml globs this directory
+# into a ConfigMap and ../values.yaml mounts it at /config/dashboards and
+# registers this file as `dashboard-network`; edit, push, and the change lands
+# on its own. The cost is that the UI editor is read-only for this dashboard --
+# see ./README.md.
+#
+# Unlike ../values.yaml, nothing here goes through Helm's `tpl`: the ConfigMap
+# uses .Files.Get, so Jinja braces below reach Home Assistant as written and
+# need no escaping.
+#
+# Every card reads the five MQTT sensors declared in ../values.yaml, fed every
+# two hours by the CronJob in the monitoring app
+# (monitoring/charts/speedtest). They carry state_class: measurement, so Home
+# Assistant keeps long-term statistics for them indefinitely, and that is the
+# real point of this dashboard: when the whole house dropped to 100 Mbit/s in
+# late November 2026 it went unnoticed for days, because there was no record of
+# what the line normally does to compare a reading against. The 30-day graph
+# below is that record.
+views:
+  - title: Internet
+    path: internet
+    icon: mdi:speedometer
+    cards:
+      # Rendered only while the problem sensor is on. A banner that is always
+      # there is a banner everybody learns to scroll past.
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.internet_degraded
+            state: "on"
+        card:
+          type: markdown
+          content: >-
+            ## The line is slow
+
+            Last test measured **{{ states('sensor.internet_download_speed') }}
+            Mbit/s** down and **{{ states('sensor.internet_upload_speed') }}
+            Mbit/s** up, against
+            {{ state_attr('sensor.internet_download_speed', 'server') }}.
+
+            Measured from **{{ state_attr('sensor.internet_download_speed', 'node') }}**
+            leaving through router
+            **{{ state_attr('sensor.internet_download_speed', 'gateway') }}**,
+            {{ relative_time(states.sensor.internet_download_speed.last_changed) }} ago.
+
+            Anything under 500 Mbit/s here is not congestion. Check the
+            negotiated speed of the WAN port on the routers and of the ONT
+            uplink before assuming it is the ISP.
+
+      - type: horizontal-stack
+        cards:
+          # 0-1000 because the line is gigabit, so the needle's position is
+          # meaningful on its own. The bands are the same thresholds the
+          # `Internet degraded` sensor uses: green from 600, amber from 300,
+          # red below. A healthy reading is ~930.
+          - type: gauge
+            entity: sensor.internet_download_speed
+            name: Download
+            min: 0
+            max: 1000
+            needle: true
+            severity:
+              red: 0
+              yellow: 300
+              green: 600
+          - type: gauge
+            entity: sensor.internet_upload_speed
+            name: Upload
+            min: 0
+            max: 1000
+            needle: true
+            severity:
+              red: 0
+              yellow: 300
+              green: 600
+
+      - type: glance
+        title: Now
+        show_state: true
+        entities:
+          - entity: binary_sensor.internet_degraded
+            name: Status
+          - entity: sensor.internet_latency
+            name: Latency
+          - entity: sensor.internet_jitter
+            name: Jitter
+
+      # The record that did not exist in November. `mean` is the trend and
+      # `min` is what catches a short dip that an hourly mean would average
+      # away -- a two-hour sampling interval is coarse enough that one bad
+      # reading matters.
+      - type: statistics-graph
+        title: Last 30 days
+        entities:
+          - sensor.internet_download_speed
+          - sensor.internet_upload_speed
+        days_to_show: 30
+        period: hour
+        stat_types:
+          - mean
+          - min
+
+      - type: history-graph
+        title: Last 48 hours
+        hours_to_show: 48
+        entities:
+          - sensor.internet_download_speed
+          - sensor.internet_upload_speed
+
+      - type: history-graph
+        title: Latency, last 48 hours
+        hours_to_show: 48
+        entities:
+          - sensor.internet_latency
+          - sensor.internet_jitter
+
+      # Where the number came from. All of these are attributes of the download
+      # sensor rather than entities of their own -- see the note in
+      # ../values.yaml about json_attributes_topic.
+      #
+      # `node` and `gateway` are not trivia: node1 and node3 leave through
+      # router2 and node2 through router3, so consecutive runs can measure two
+      # different paths. If readings split cleanly by gateway, the problem is a
+      # router and not the ISP.
+      - type: entities
+        title: Last test
+        entities:
+          - type: attribute
+            entity: sensor.internet_download_speed
+            attribute: server
+            name: Test server
+          - type: attribute
+            entity: sensor.internet_download_speed
+            attribute: isp
+            name: ISP
+          - type: attribute
+            entity: sensor.internet_download_speed
+            attribute: node
+            name: Measured from
+          - type: attribute
+            entity: sensor.internet_download_speed
+            attribute: gateway
+            name: Left through router
+          - type: attribute
+            entity: sensor.internet_download_speed
+            attribute: packet_loss_pct
+            name: Packet loss (%)
+          - entity: sensor.internet_speedtest_data_used
+            name: Data used by the test
+          - type: attribute
+            entity: sensor.internet_download_speed
+            attribute: timestamp
+            name: Taken at
+
+      - type: markdown
+        content: >-
+          **How this works.** A CronJob in the `monitoring` namespace runs
+          Ookla's speedtest CLI every two hours at :07 (Europe/Lisbon) and
+          publishes one retained MQTT message to `speedtest/sensor/state`. The
+          sensors are declared in git, not by MQTT discovery, so they survive a
+          wipe of the broker's retained store.
+
+          **If these go unavailable,** the job has missed two consecutive runs
+          — `kubectl -n monitoring get jobs` and the logs of the most recent
+          `speedtest-*` pod. The sensors expire deliberately rather than
+          showing a stale value forever.
+
+          **It never runs on node4.** That NIC negotiates at 100 Mbit/s because
+          of a cabling fault, so a test there would report ~94 Mbit/s on a
+          perfectly healthy line and look exactly like the fault this is
+          watching for.
+
+          **Each run costs about 2.3 GB** and saturates the line for 20-30
+          seconds. Ookla's CLI has no short-test option, so the only dial is
+          the schedule in `monitoring/values.yaml`.
+
+          {% if state_attr('sensor.internet_download_speed', 'result_url') %}
+          [Ookla's own page for the last result]({{ state_attr('sensor.internet_download_speed', 'result_url') }})
+          — useful when you need to show the ISP.
+          {% endif %}

@@ -1,0 +1,4 @@
+apiVersion: v1
+description: Periodic internet speed test, reported to Home Assistant over MQTT
+name: speedtest
+version: 0.0.1

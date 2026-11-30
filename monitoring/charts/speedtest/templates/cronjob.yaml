@@ -1,0 +1,137 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  namespace: monitoring
+  name: speedtest
+spec:
+  schedule: {{ .Values.schedule | quote }}
+  # Europe/Lisbon rather than the controller-manager's UTC, so "every two
+  # hours" lines up with the hours the line is actually being used. It matters
+  # for reading the graph: a dip at 21:00 local is evening congestion, and
+  # that is only obvious if the x-axis is local time.
+  timeZone: {{ .Values.timeZone | quote }}
+  # A run takes under a minute and they are two hours apart, so an overlap can
+  # only mean one is wedged. Two concurrent tests would also measure each
+  # other's traffic and both read low, which is the worst kind of wrong: a
+  # plausible number.
+  concurrencyPolicy: Forbid
+  # If the controller misses the window (a node reboot, a long apiserver
+  # outage) run it late rather than skipping the slot entirely -- but only
+  # inside five minutes, so a cluster that was down for a day does not come
+  # back and immediately fire a backlog of saturating tests.
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  # Deliberately asymmetric. One success is enough to confirm it is running;
+  # three failures are what you want still sitting there when you come to ask
+  # why the sensor went unavailable overnight.
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      name: speedtest
+    spec:
+      # One retry, not six. A failed test usually means the internet is down,
+      # which is exactly when hammering it with retries is pointless -- and the
+      # sensors' expire_after already turns a run of failures into an
+      # `unavailable` entity in Home Assistant.
+      backoffLimit: 1
+      # A speedtest that has not finished in ten minutes is not going to. Ookla
+      # has its own internal timeouts, but this covers the case where the pod
+      # is stuck somewhere else entirely (DNS, image pull, a half-open socket)
+      # and would otherwise block the next run under Forbid.
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          # Measured from the node's own network stack rather than from the pod
+          # network, for one reason that was found by testing rather than by
+          # reasoning: inside the pod netns `ip route get 8.8.8.8` returns
+          # flannel's gateway (10.200.<n>.1), so the `gateway` field in the
+          # payload recorded the CNI bridge and not the router. It looked
+          # plausible and was useless.
+          #
+          # That field has to be real, because which router a node leaves
+          # through is not stable: coredhcp's advanced-routing plugin picks one
+          # of the routers at random per client, so a node can change egress
+          # path on a DHCP renewal. Without the real gateway, one degraded
+          # router shows up as nothing but unexplained variance between runs.
+          #
+          # It also takes the test off the CNI's bridge and SNAT path, which is
+          # the more honest place to measure "what the line does" from.
+          #
+          # The cost is a pod on the host's network namespace, which is more
+          # privilege than a job normally wants. It binds no port, so it cannot
+          # collide with anything, and it needs no added capabilities --
+          # Ookla's latency measurement is TCP, not ICMP.
+          hostNetwork: true
+          # Required with hostNetwork: the default would hand the pod the
+          # node's /etc/resolv.conf, and while that does resolve .home names it
+          # does not resolve mqtt.mqtt.svc.cluster.local, so the publish at the
+          # end of every run would fail.
+          dnsPolicy: ClusterFirstWithHostNet
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      # node4's NIC negotiates at 100Mb -- a cabling fault, not
+                      # a configuration one. A test that landed there would
+                      # report ~94 Mbit/s on a perfectly healthy gigabit line,
+                      # which is indistinguishable from the WAN fault this job
+                      # exists to detect. It would be a false alarm a third of
+                      # the time and, worse, it would teach you to ignore the
+                      # alarm.
+                      #
+                      # Expressed as "not node4" rather than "node1, node2 or
+                      # node3" so that a fifth node is included automatically,
+                      # and so this whole block can be deleted in one go once
+                      # the cable is fixed and `cat
+                      # /sys/class/net/<if>/speed` on node4 reads 1000.
+                      - key: kubernetes.io/hostname
+                        operator: NotIn
+                        values:
+                          - node4
+          containers:
+            - name: speedtest
+              image: {{ .Values.image }}
+              command:
+                - /bin/entrypoint.sh
+              env:
+                # Which node ran the test, and so (with the gateway the script
+                # derives) which path to the internet was measured.
+                - name: NODE_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: spec.nodeName
+                - name: BROKER
+                  value: {{ .Values.broker | quote }}
+                - name: TOPIC
+                  value: {{ .Values.topic | quote }}
+                - name: SERVER_ID
+                  value: {{ .Values.serverId | quote }}
+              # Request only, no limit -- the same reasoning as every other
+              # workload here (see monitoring/charts/influxdb/templates/
+              # deployment.yaml). A wrong request mis-schedules; a wrong CPU
+              # limit throttles the test itself and makes it report a slow
+              # internet connection, which would be a measuring instrument
+              # that manufactures the fault it is looking for.
+              #
+              # 250m/64Mi is a scheduling hint, not a ceiling: saturating a
+              # gigabit line over TLS is real work and the pod is free to use
+              # more when the node has it.
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 64Mi
+              volumeMounts:
+                - name: speedtest-volume
+                  mountPath: /bin/entrypoint.sh
+                  subPath: entrypoint.sh
+                  readOnly: true
+          volumes:
+            - name: speedtest-volume
+              configMap:
+                defaultMode: 0755
+                name: speedtest
+                items:
+                  - key: entrypoint.sh
+                    path: entrypoint.sh

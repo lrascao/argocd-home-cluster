@@ -8,12 +8,14 @@ driven from git. Knowing which is which is the whole point of this file.
 |---|---|---|
 | `climate.yaml` | **source of truth** | ConfigMap → `/config/dashboards`, `mode: yaml` |
 | `tablet.yaml` | **source of truth** | ConfigMap → `/config/dashboards`, `mode: yaml` |
+| `network.yaml` | **source of truth** | ConfigMap → `/config/dashboards`, `mode: yaml` |
 | `map.yaml` | record only | still `mode: storage` on the PVC |
 | `energy-preferences.yaml` | record only | built-in panel, no YAML schema exists |
 
 ## The two that are live
 
-Edit `climate.yaml` or `tablet.yaml`, push, and the change lands on its own.
+Edit `climate.yaml`, `tablet.yaml` or `network.yaml`, push, and the change
+lands on its own.
 No pod restart and no reload action, which is worth understanding rather than
 trusting:
 
@@ -105,7 +107,15 @@ Climate and Tablet no longer have a `.storage` file to export from — see below
 
 ## One-time switchover
 
-**Not yet done.** A url_path cannot be registered twice: if
+**Done.** Checked on 2026-11-30: `.storage/lovelace_dashboards` holds only
+`map`, and Climate and Tablet both render from the files here. The steps below
+are kept as the record of what it involved, and as the procedure for any
+future storage-mode dashboard that moves into git.
+
+`network.yaml` needed none of this. It was born in YAML and has never had a
+`.storage` entry, so there was nothing to delete and nothing to collide with.
+
+A url_path cannot be registered twice: if
 `.storage/lovelace_dashboards` still has `dashboard-climate` or
 `dashboard-tablet` when the `lovelace:` block goes live, one registration is
 dropped with `Panel url path %s is not unique`.
