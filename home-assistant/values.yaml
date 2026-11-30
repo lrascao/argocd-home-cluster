@@ -296,6 +296,100 @@ home-assistant:
               name: "Daikin Altherma"
               manufacturer: "Daikin"
 
+          # The four Ducobox D550 temperatures, published every 60s by Node-RED
+          # (flow tab "VMC") to ducobox/sensor/temps.
+          #
+          # Moved here on 2026-11-30 for the same reason the Daikin block above
+          # was: they existed ONLY as retained MQTT discovery messages from a
+          # once:true inject five seconds after Node-RED starts. That is the
+          # exact configuration that orphaned all six Altherma entities on
+          # 2026-09-08 when the broker's retained store was wiped -- the state
+          # branch repeats and came back, the discovery branch fires once and
+          # did not. Nothing had triggered it here yet. This takes these four
+          # off that path before it does.
+          #
+          # It matters more than it looks: the `HRV efficiency` template sensor
+          # at the bottom of this file reads oda, sup and eta. Lose these to an
+          # orphaning and that sensor does not go unavailable, it goes
+          # `unknown` -- and the one thing the long note down there establishes
+          # is how hard that is to tell apart from the cold-weather guard
+          # legitimately withholding a value.
+          #
+          # The unique_ids are the ones already in the entity registry (checked
+          # against core.entity_registry on 2026-11-30, all four platform=mqtt),
+          # so Home Assistant reattaches these definitions to the existing
+          # entities and their history rather than creating a second set. The
+          # entity_ids they map to are sensor.ducobox_d550_{outdoor,supply,
+          # extract,exhaust}_temperature, which is what the template expects.
+          #
+          # expire_after is 120 to match the discovery config exactly, so this
+          # migration changes no behaviour at all. Note that it is only two
+          # publish intervals, which is tight -- one missed publish takes the
+          # HRV sensor with it. The Daikin sensors above use ~7 intervals for
+          # that reason, and the equivalent here would be about 450. Left alone
+          # deliberately: there is no evidence of it flapping, and a migration
+          # is the wrong change to smuggle a behaviour tweak into.
+          #
+          # A separate native `duco` integration also exists (fan.attic_ducobox
+          # and three state sensors, platform=duco). It does not carry these
+          # temperatures and does not collide with any of this.
+          - name: "Outdoor temperature"
+            unique_id: ducobox_d550_temp_oda
+            state_topic: "ducobox/sensor/temps"
+            value_template: "{{ `{{ value_json.oda }}` }}"
+            device_class: temperature
+            state_class: measurement
+            unit_of_measurement: "°C"
+            expire_after: 120
+            device:
+              identifiers:
+                - ducobox_d550
+              name: "Ducobox D550"
+              manufacturer: "Duco"
+              model: "D550"
+          - name: "Supply temperature"
+            unique_id: ducobox_d550_temp_sup
+            state_topic: "ducobox/sensor/temps"
+            value_template: "{{ `{{ value_json.sup }}` }}"
+            device_class: temperature
+            state_class: measurement
+            unit_of_measurement: "°C"
+            expire_after: 120
+            device:
+              identifiers:
+                - ducobox_d550
+              name: "Ducobox D550"
+              manufacturer: "Duco"
+              model: "D550"
+          - name: "Extract temperature"
+            unique_id: ducobox_d550_temp_eta
+            state_topic: "ducobox/sensor/temps"
+            value_template: "{{ `{{ value_json.eta }}` }}"
+            device_class: temperature
+            state_class: measurement
+            unit_of_measurement: "°C"
+            expire_after: 120
+            device:
+              identifiers:
+                - ducobox_d550
+              name: "Ducobox D550"
+              manufacturer: "Duco"
+              model: "D550"
+          - name: "Exhaust temperature"
+            unique_id: ducobox_d550_temp_eha
+            state_topic: "ducobox/sensor/temps"
+            value_template: "{{ `{{ value_json.eha }}` }}"
+            device_class: temperature
+            state_class: measurement
+            unit_of_measurement: "°C"
+            expire_after: 120
+            device:
+              identifiers:
+                - ducobox_d550
+              name: "Ducobox D550"
+              manufacturer: "Duco"
+              model: "D550"
+
           # The internet speed test. Published every two hours by the CronJob in
           # the monitoring app (monitoring/charts/speedtest), which runs Ookla's
           # CLI and reduces its output to one retained JSON message.
