@@ -588,10 +588,10 @@ home-assistant:
               unique_id: internet_degraded
               device_class: problem
               availability: |-
-                {% set d = states('sensor.internet_download_speed') | float(none) %}
+                {% set d = states('sensor.internet_connection_internet_download_speed') | float(none) %}
                 {{ `{{ d is not none }}` }}
               state: |-
-                {% set d = states('sensor.internet_download_speed') | float(none) %}
+                {% set d = states('sensor.internet_connection_internet_download_speed') | float(none) %}
                 {% if d is none %}
                   false
                 {% else %}

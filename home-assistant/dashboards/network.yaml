@@ -35,15 +35,15 @@ views:
           content: >-
             ## The line is slow
 
-            Last test measured **{{ states('sensor.internet_download_speed') }}
-            Mbit/s** down and **{{ states('sensor.internet_upload_speed') }}
+            Last test measured **{{ states('sensor.internet_connection_internet_download_speed') }}
+            Mbit/s** down and **{{ states('sensor.internet_connection_internet_upload_speed') }}
             Mbit/s** up, against
-            {{ state_attr('sensor.internet_download_speed', 'server') }}.
+            {{ state_attr('sensor.internet_connection_internet_download_speed', 'server') }}.
 
-            Measured from **{{ state_attr('sensor.internet_download_speed', 'node') }}**
+            Measured from **{{ state_attr('sensor.internet_connection_internet_download_speed', 'node') }}**
             via gateway
-            **{{ state_attr('sensor.internet_download_speed', 'gateway') }}**,
-            {{ relative_time(states.sensor.internet_download_speed.last_changed) }} ago.
+            **{{ state_attr('sensor.internet_connection_internet_download_speed', 'gateway') }}**,
+            {{ relative_time(states.sensor.internet_connection_internet_download_speed.last_changed) }} ago.
 
             Anything under 500 Mbit/s down is not congestion. Check the
             negotiated speed of the WAN port on the routers and of the ONT
@@ -57,7 +57,7 @@ views:
           # `Internet degraded` sensor uses: green from 600, amber from 300,
           # red below. A healthy reading is ~930.
           - type: gauge
-            entity: sensor.internet_download_speed
+            entity: sensor.internet_connection_internet_download_speed
             name: Download
             min: 0
             max: 1000
@@ -73,7 +73,7 @@ views:
           # thresholds that would have sat permanently in the amber band and
           # read as a problem that is not there.
           - type: gauge
-            entity: sensor.internet_upload_speed
+            entity: sensor.internet_connection_internet_upload_speed
             name: Upload
             min: 0
             max: 500
@@ -89,9 +89,9 @@ views:
         entities:
           - entity: binary_sensor.internet_degraded
             name: Status
-          - entity: sensor.internet_latency
+          - entity: sensor.internet_connection_internet_latency
             name: Latency
-          - entity: sensor.internet_jitter
+          - entity: sensor.internet_connection_internet_jitter
             name: Jitter
 
       # The record that did not exist in November. `mean` is the trend and
@@ -101,8 +101,8 @@ views:
       - type: statistics-graph
         title: Last 30 days
         entities:
-          - sensor.internet_download_speed
-          - sensor.internet_upload_speed
+          - sensor.internet_connection_internet_download_speed
+          - sensor.internet_connection_internet_upload_speed
         days_to_show: 30
         period: hour
         stat_types:
@@ -113,15 +113,15 @@ views:
         title: Last 48 hours
         hours_to_show: 48
         entities:
-          - sensor.internet_download_speed
-          - sensor.internet_upload_speed
+          - sensor.internet_connection_internet_download_speed
+          - sensor.internet_connection_internet_upload_speed
 
       - type: history-graph
         title: Latency, last 48 hours
         hours_to_show: 48
         entities:
-          - sensor.internet_latency
-          - sensor.internet_jitter
+          - sensor.internet_connection_internet_latency
+          - sensor.internet_connection_internet_jitter
 
       # Where the number came from. All of these are attributes of the download
       # sensor rather than entities of their own -- see the note in
@@ -136,29 +136,29 @@ views:
         title: Last test
         entities:
           - type: attribute
-            entity: sensor.internet_download_speed
+            entity: sensor.internet_connection_internet_download_speed
             attribute: server
             name: Test server
           - type: attribute
-            entity: sensor.internet_download_speed
+            entity: sensor.internet_connection_internet_download_speed
             attribute: isp
             name: ISP
           - type: attribute
-            entity: sensor.internet_download_speed
+            entity: sensor.internet_connection_internet_download_speed
             attribute: node
             name: Measured from
           - type: attribute
-            entity: sensor.internet_download_speed
+            entity: sensor.internet_connection_internet_download_speed
             attribute: gateway
             name: Left through router
           - type: attribute
-            entity: sensor.internet_download_speed
+            entity: sensor.internet_connection_internet_download_speed
             attribute: packet_loss_pct
             name: Packet loss (%)
-          - entity: sensor.internet_speedtest_data_used
+          - entity: sensor.internet_connection_internet_speedtest_data_used
             name: Data used by the test
           - type: attribute
-            entity: sensor.internet_download_speed
+            entity: sensor.internet_connection_internet_download_speed
             attribute: timestamp
             name: Taken at
 
@@ -185,7 +185,7 @@ views:
           about 13.6 GB/day. Ookla's CLI has no short-test option, so the only
           dial is the schedule in `monitoring/values.yaml`.
 
-          {% if state_attr('sensor.internet_download_speed', 'result_url') %}
-          [Ookla's own page for the last result]({{ state_attr('sensor.internet_download_speed', 'result_url') }})
+          {% if state_attr('sensor.internet_connection_internet_download_speed', 'result_url') %}
+          [Ookla's own page for the last result]({{ state_attr('sensor.internet_connection_internet_download_speed', 'result_url') }})
           — useful when you need to show the ISP.
           {% endif %}
