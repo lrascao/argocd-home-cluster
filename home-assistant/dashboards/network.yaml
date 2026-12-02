@@ -180,9 +180,10 @@ views:
           perfectly healthy line and look exactly like the fault this is
           watching for.
 
-          **Each run costs about 2.3 GB** and saturates the line for 20-30
-          seconds. Ookla's CLI has no short-test option, so the only dial is
-          the schedule in `monitoring/values.yaml`.
+          **Each run costs about 1.1 GB** (measured range 0.75-1.6 GB) and
+          saturates the line for 20-30 seconds, so the two-hour schedule runs
+          about 13.6 GB/day. Ookla's CLI has no short-test option, so the only
+          dial is the schedule in `monitoring/values.yaml`.
 
           {% if state_attr('sensor.internet_download_speed', 'result_url') %}
           [Ookla's own page for the last result]({{ state_attr('sensor.internet_download_speed', 'result_url') }})

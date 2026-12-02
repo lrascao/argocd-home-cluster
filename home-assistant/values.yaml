@@ -471,12 +471,13 @@ home-assistant:
                 - internet_speedtest
               name: "Internet connection"
               manufacturer: "Ookla"
-          # What the measurement itself costs. A full Ookla run on a healthy
-          # gigabit line moves about 2.3 GB, so this is roughly 28 GB/day at a
-          # two-hour schedule -- worth being able to see rather than estimate,
-          # and the number to look at first if the schedule is ever argued
-          # about. It falls with the line speed: a run against a 100 Mbit/s
-          # cap costs about 210 MB.
+          # What the measurement itself costs. Measured over five real runs on
+          # 2026-11-30: mean 1132 MB, range 752-1560 MB, so about 13.6 GB/day
+          # on the two-hour schedule. This sensor exists so that figure is
+          # observed rather than estimated -- the first version of this comment
+          # claimed 2.3 GB a run from a synthetic payload, which was double the
+          # truth, and this is the entity that would have caught it. It is also
+          # the number to look at first if the schedule is ever argued about.
           - name: "Internet speedtest data used"
             unique_id: internet_speedtest_data_used
             state_topic: "speedtest/sensor/state"

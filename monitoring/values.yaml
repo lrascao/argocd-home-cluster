@@ -8,11 +8,16 @@ speedtest:
   # Every two hours at :07. The odd minute is to stay off the top of the hour,
   # where the rest of the cluster's timers cluster.
   #
-  # Cost per run, measured: a healthy gigabit result moves about 2.3 GB
-  # (download + upload), so twelve runs a day is roughly 28 GB/day. The test
-  # also saturates the WAN for ~20-30s, which on an unlucky evening is a
-  # GeForce Now session noticing. Both scale with how fast the line is: when
-  # it is capped at 100Mb a run costs about 210 MB instead.
+  # Cost per run, measured from five real runs on 2026-11-30: mean 1132 MB,
+  # range 752-1560 MB (download + upload together), so twelve runs a day is
+  # about 13.6 GB/day. The test also saturates the WAN for roughly 20-30s,
+  # which on an unlucky evening is a GeForce Now session noticing.
+  #
+  # An earlier version of this comment said 2.3 GB and 28 GB/day. That figure
+  # came from a synthetic payload rather than a measurement and was about
+  # double the truth -- Ookla's test is adaptive, so it moves less than a
+  # fixed-duration test would. The cost scales with the speed achieved: the
+  # fastest run here (922 Mbit/s) was also the one that moved the most.
   #
   # Ookla's CLI has no duration or single-direction flag -- the whole option
   # set is help/version/servers/server-id/interface/ip/host/progress/
