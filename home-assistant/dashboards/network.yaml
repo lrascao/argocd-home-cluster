@@ -161,31 +161,3 @@ views:
             entity: sensor.internet_connection_internet_download_speed
             attribute: timestamp
             name: Taken at
-
-      - type: markdown
-        content: >-
-          **How this works.** A CronJob in the `monitoring` namespace runs
-          Ookla's speedtest CLI every two hours at :07 (Europe/Lisbon) and
-          publishes one retained MQTT message to `speedtest/sensor/state`. The
-          sensors are declared in git, not by MQTT discovery, so they survive a
-          wipe of the broker's retained store.
-
-          **If these go unavailable,** the job has missed two consecutive runs
-          — `kubectl -n monitoring get jobs` and the logs of the most recent
-          `speedtest-*` pod. The sensors expire deliberately rather than
-          showing a stale value forever.
-
-          **It never runs on node4.** That NIC negotiates at 100 Mbit/s because
-          of a cabling fault, so a test there would report ~94 Mbit/s on a
-          perfectly healthy line and look exactly like the fault this is
-          watching for.
-
-          **Each run costs about 1.1 GB** (measured range 0.75-1.6 GB) and
-          saturates the line for 20-30 seconds, so the two-hour schedule runs
-          about 13.6 GB/day. Ookla's CLI has no short-test option, so the only
-          dial is the schedule in `monitoring/values.yaml`.
-
-          {% if state_attr('sensor.internet_connection_internet_download_speed', 'result_url') %}
-          [Ookla's own page for the last result]({{ state_attr('sensor.internet_connection_internet_download_speed', 'result_url') }})
-          — useful when you need to show the ISP.
-          {% endif %}
