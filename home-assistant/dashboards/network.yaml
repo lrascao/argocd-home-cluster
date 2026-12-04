@@ -53,9 +53,16 @@ views:
       - type: horizontal-stack
         cards:
           # 0-1000 because the line is gigabit, so the needle's position is
-          # meaningful on its own. The bands are the same thresholds the
-          # `Internet degraded` sensor uses: green from 600, amber from 300,
-          # red below. A healthy reading is ~930.
+          # meaningful on its own. The bands are the ones sensor.internet_zone
+          # defines in ../values.yaml -- green from 600, amber from 300, red
+          # below -- and the two alert automations fire on that same sensor, so
+          # what the needle shows and what sends mail cannot drift apart.
+          # A healthy reading is ~930.
+          #
+          # `Internet degraded`, which drives the banner at the top of this
+          # view, is NOT these thresholds: it trips below 500, inside the amber
+          # band. An earlier version of this comment claimed the two matched.
+          # They never did.
           - type: gauge
             entity: sensor.internet_connection_internet_download_speed
             name: Download

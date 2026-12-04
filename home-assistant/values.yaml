@@ -61,10 +61,17 @@ home-assistant:
     - name: dashboards
       configMap:
         name: hass-dashboards
+    - name: automations
+      configMap:
+        name: hass-automations
 
   additionalMounts:
     - name: dashboards
       mountPath: /config/dashboards
+    # Unlike the dashboards, a change under here needs `automation.reload` to
+    # take effect -- see templates/automations-configmap.yaml.
+    - name: automations
+      mountPath: /config/automations
 
   persistence:
     enabled: true
@@ -161,7 +168,16 @@ home-assistant:
       frontend:
         themes: !include_dir_merge_named themes
 
-      automation: !include automations.yaml
+      # Two keys, not one. `automation ui` is the file the UI editor writes to;
+      # `automation manual` is the ../automations directory this repo owns,
+      # rendered by templates/automations-configmap.yaml and mounted at
+      # /config/automations. Home Assistant merges configuration keys that share
+      # a domain and differ only in the label after the space, so both sets
+      # load. The label on the first one is not cosmetic: two keys both spelled
+      # `automation` would be a duplicate mapping key, and the whole
+      # configuration would fail to load rather than one set being dropped.
+      automation ui: !include automations.yaml
+      automation manual: !include_dir_merge_list automations/
       script: !include scripts.yaml
       scene: !include scenes.yaml
 
@@ -597,3 +613,77 @@ home-assistant:
                 {% else %}
                   {{ `{{ d < 500 }}` }}
                 {% endif %}
+
+        # The zone the two alert automations in ../automations fire on, and the
+        # single definition of amber and red. Before this the thresholds lived
+        # only in the Network dashboard's gauge severity bands, where nothing
+        # could read them; now the gauges and the alerts quote the same four
+        # numbers and the comment on those gauges points here.
+        #
+        # Worst-of-both, because the line is asymmetric: about 930 down and a
+        # hard 420 up, so each direction carries its own pair. Upload's bands
+        # sit proportionally lower for the reason its gauge comment gives --
+        # 420 is the plan's ceiling, not a fault, and a shared scale would have
+        # parked it permanently in amber.
+        #
+        # This block needs none of the `tpl` escaping the value_templates above
+        # do, and that is by construction rather than luck: it contains not one
+        # rendered Jinja expression. The state is produced entirely by {% %}
+        # statements emitting literal text, and Go's delimiters never appear.
+        # Worth keeping that way -- the escaping is the part of this file that
+        # has broken twice.
+        #
+        # `unknown` rather than a guess when either speed is missing, which is
+        # the state both automations deliberately ignore. A CronJob that has
+        # stopped running is a different fault from a slow line; it shows up as
+        # the sensors expiring, and an alert about it would have to travel over
+        # the link it could not measure.
+        - sensor:
+            - name: "Internet zone"
+              unique_id: internet_zone
+              icon: mdi:speedometer
+              state: |-
+                {% set dl = states('sensor.internet_connection_internet_download_speed') | float(none) %}
+                {% set ul = states('sensor.internet_connection_internet_upload_speed') | float(none) %}
+                {% if dl is none or ul is none %}
+                  unknown
+                {% elif dl < 300 or ul < 200 %}
+                  red
+                {% elif dl < 600 or ul < 350 %}
+                  amber
+                {% else %}
+                  green
+                {% endif %}
+
+      # Delivery path for the red alarm: go-whatsapp-web-multidevice in the
+      # whatsapp-bridge namespace, the same gateway the bridge itself sends its
+      # replies through. services/whatsapp-bridge/whatsapp.go in the ansible
+      # repo is the contract this matches: POST /send/message, basic auth, and
+      # a JSON body of {"phone": <JID>, "message": <text>}.
+      #
+      # POST_JSON rather than POST. Plain POST form-encodes the body, which the
+      # gateway answers with a 400 that says nothing useful about why.
+      #
+      # The credentials and the recipient are !secret, read from
+      # /config/secrets.yaml on the PVC. The recipient especially: it is a
+      # phone number in the form 351XXXXXXXXX@s.whatsapp.net, and this repo
+      # keeps ALLOWED_SENDERS -- the same number -- in a SealedSecret for the
+      # same reason. These three values are the only part of this feature that
+      # is not in git, because they are the only part that cannot be.
+      #
+      # The `rest` platform is a legacy notify platform, so it publishes a
+      # service (notify.whatsapp_alarm) rather than an entity. That is why the
+      # alarm automation calls `action: notify.whatsapp_alarm` while the email
+      # one calls `notify.send_message` against an entity: the SMTP integration
+      # has already moved to the entity model and this one has not.
+      notify:
+        - platform: rest
+          name: whatsapp_alarm
+          resource: http://whatsapp.whatsapp-bridge.svc.cluster.local:3000/send/message
+          method: POST_JSON
+          message_param_name: message
+          authentication: basic
+          username: !secret whatsapp_api_user
+          password: !secret whatsapp_api_password
+          data:
+            phone: !secret whatsapp_alarm_jid

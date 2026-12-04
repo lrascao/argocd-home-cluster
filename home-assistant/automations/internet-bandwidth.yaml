@@ -1,0 +1,114 @@
+# Bandwidth alerts: a warning by email when the line goes amber, an alarm to
+# the phone when it goes red.
+#
+# Both fire on sensor.internet_zone, defined in ../values.yaml beside the
+# sensors it reads. That indirection is the point: the thresholds have exactly
+# one definition, and the gauges on the Network dashboard draw the same
+# numbers. A numeric_state trigger on the speeds would have put "600" here as
+# well, giving three copies to keep in step. These two automations decide only
+# who gets told.
+#
+# Both name their `from:` states explicitly, for two reasons:
+#
+#   * A restart takes every sensor through `unknown` on its way to its first
+#     value. With `to: amber` alone, every Home Assistant restart during a
+#     degraded spell would re-send the alert -- and a degraded spell is exactly
+#     when someone is restarting things.
+#   * Recovering from red back to amber is an improvement. Listing the states
+#     that mean "this got worse" keeps that from reading as a fresh warning.
+#
+# Neither alerts on the zone becoming `unknown`. A speedtest CronJob that has
+# stopped running is a different fault from a slow line: the sensors expire and
+# go unavailable, which is visible on the dashboard, and an alert about it
+# would have to travel over the very link it cannot measure. See the note at
+# the end of this file.
+#
+# After changing this file: `automation.reload`. Automations are read at
+# startup and not re-read from disk, unlike the dashboards.
+
+- id: internet_amber_warning_email
+  alias: "Internet: email a warning when bandwidth enters the amber zone"
+  description: >-
+    Download below 600 Mbit/s or upload below 350 on a gigabit line. Slow, but
+    not the 100 Mbit/s class of fault -- so email, which is worth reading when
+    convenient, rather than a phone that buzzes.
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: sensor.internet_zone
+      from: green
+      to: amber
+  actions:
+    # The notify entity the SMTP integration creates. Its id is the DEVICE
+    # name joined to the ENTITY name, which is why it reads doubled: the
+    # config entry titles the device ("Homelab alerts", taken from Sender
+    # name) and the recipient subentry titles the entity ("Alerts"). Renaming
+    # either one in the UI will not move an id that is already registered.
+    - action: notify.send_message
+      target:
+        entity_id: notify.homelab_alerts_alerts
+      data:
+        title: >-
+          Internet slow:
+          {{ states('sensor.internet_connection_internet_download_speed') }}
+          Mbit/s down
+        message: >-
+          The two-hourly speedtest has dropped into the amber band.
+
+
+          Down {{ states('sensor.internet_connection_internet_download_speed') }} Mbit/s
+          (amber below 600, red below 300).
+          Up {{ states('sensor.internet_connection_internet_upload_speed') }} Mbit/s
+          (amber below 350, red below 200 -- the line's ceiling is about 420,
+          which is the plan and not a fault).
+          Latency {{ states('sensor.internet_connection_internet_latency') }} ms,
+          jitter {{ states('sensor.internet_connection_internet_jitter') }} ms.
+
+
+          Measured from {{ state_attr('sensor.internet_connection_internet_download_speed', 'node') }}
+          against {{ state_attr('sensor.internet_connection_internet_download_speed', 'server') }},
+          via gateway {{ state_attr('sensor.internet_connection_internet_download_speed', 'gateway') }}.
+
+
+          Before blaming the ISP, check the negotiated speed of the WAN port on
+          the routers and of the ONT uplink: a port that has renegotiated down
+          to 100 Mbit/s reads exactly like this. Note that the November episode
+          was never explained -- by the time anything measured the line it was
+          healthy again and all three routers' WAN ports read 1000Mb/Full, so
+          treat that as a thing to rule out rather than as the known cause.
+
+- id: internet_red_alarm_whatsapp
+  alias: "Internet: WhatsApp an alarm when bandwidth goes red"
+  description: >-
+    Download below 300 Mbit/s or upload below 200. This is the shape of the
+    fault that went unnoticed for a weekend until GeForce Now refused to
+    start, which is the whole reason the phone is involved.
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: sensor.internet_zone
+      from:
+        - green
+        - amber
+      to: red
+  actions:
+    # notify.whatsapp_alarm is the `rest` notify platform declared in
+    # ../values.yaml. It posts to the same go-whatsapp gateway the WhatsApp
+    # bridge sends its own replies through.
+    - action: notify.whatsapp_alarm
+      data:
+        message: >-
+          *Internet is slow.*
+          {{ states('sensor.internet_connection_internet_download_speed') }} Mbit/s down,
+          {{ states('sensor.internet_connection_internet_upload_speed') }} up.
+          Red is below 300 down.
+          Measured from {{ state_attr('sensor.internet_connection_internet_download_speed', 'node') }}
+          against {{ state_attr('sensor.internet_connection_internet_download_speed', 'server') }}.
+          Check the WAN port speed on the routers and the ONT before calling the ISP.
+
+# Not covered here, deliberately: the speedtest stopping altogether. The
+# sensors carry expire_after 16200 (two and a half missed runs), so a dead
+# CronJob shows up as five unavailable entities and an `unknown` zone rather
+# than as a false green. Nothing alerts on it, because an alert would be
+# asking a broken link to carry the news that it is broken -- and because the
+# honest fix is a check that runs somewhere other than this cluster.

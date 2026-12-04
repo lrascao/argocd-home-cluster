@@ -1,0 +1,31 @@
+# The alert automations in ../automations, handed to Home Assistant as files on
+# disk so that git is their source of truth rather than the PVC's
+# automations.yaml, which is where the UI editor writes.
+#
+# The two constraints are the same ones the dashboards ConfigMap beside this
+# file documents at length:
+#
+#   * .Files is scoped to the chart whose template reads it, so a template under
+#     charts/local/ could only glob files under charts/local/. Keeping the
+#     automations at home-assistant/automations/ -- beside the values.yaml that
+#     declares the sensor they fire on -- forces this template to live here.
+#   * Mounted at /config/automations by additionalMounts in ../values.yaml with
+#     no subPath, so that a ConfigMap update reaches the projected file.
+#
+# There the resemblance ends, and the difference matters. A YAML dashboard is
+# re-read on the next load because LovelaceYAML compares its cache against the
+# file's mtime. Automations are not: they are read once, at startup, into the
+# automation integration's state. A push that changes a file here lands on disk
+# and does nothing until `automation.reload` (Developer Tools -> YAML ->
+# Automations) or a restart. That is the reason this directory holds alert
+# logic and nothing whose correctness depends on landing promptly.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hass-automations
+  namespace: home-assistant
+data:
+{{- range $path, $_ := .Files.Glob "automations/*.yaml" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+{{- end }}
