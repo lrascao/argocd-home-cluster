@@ -111,6 +111,12 @@ views:
           # the very same entity with the very same `change` and renders fine.
           # Shipping a card that draws nothing is worse than not shipping it,
           # and a single number was what was actually asked for.
+          # columns: 12 on everything in this view that is not a gauge. In a
+          # sections grid a tile or statistic card defaults to half a section
+          # (6 of 12), which at the tablet's ~300px columns leaves about 150px
+          # -- enough to clip "Imported today" to "Imported t..." and 11.0 kWh
+          # to "11.0... k...". Full width stacks them instead, and nothing is
+          # cut.
           - type: statistic
             entity: sensor.ac_in_grid_consumption_on_l1
             name: Imported today
@@ -119,6 +125,8 @@ views:
             period:
               calendar:
                 period: day
+            grid_options:
+              columns: 12
 
           - type: tile
             entity: sensor.pylontech_battery_id_512_charge
@@ -127,6 +135,8 @@ views:
             state_content:
               - state
               - last_changed
+            grid_options:
+              columns: 12
 
       # ------------------------------------------------------------- internet
       - type: grid
@@ -188,3 +198,5 @@ views:
             name: Last test
             icon: mdi:clock-outline
             state_content: last_changed
+            grid_options:
+              columns: 12
