@@ -42,6 +42,11 @@ views:
     path: overview
     type: sections
     max_columns: 3
+    # Dark, and three columns rather than two. Both come from ../themes/kiosk.yaml
+    # -- the colours obviously, but also the sections column sizing, which is the
+    # only place it can be set. See that file for why the tablet could not simply
+    # be told to render wider.
+    theme: kiosk
     sections:
 
       # ---------------------------------------------------------------- water
@@ -95,6 +100,17 @@ views:
                 state_content: state
                 name: Battery
 
+          # A statistics-graph of the same figure over 14 days used to sit
+          # below this and was removed rather than fixed. It rendered its
+          # title and its legend but never any bars, as a tall empty box that
+          # stretched this column and stranded the Internet section below Hot
+          # water. The config was not the problem: `chart_type: bar` with
+          # `stat_types: [change]` and `period: day` is documented and allowed,
+          # the sensor is state_class total_increasing with device_class energy,
+          # statistics_meta has has_sum=1, and the `statistic` card below reads
+          # the very same entity with the very same `change` and renders fine.
+          # Shipping a card that draws nothing is worse than not shipping it,
+          # and a single number was what was actually asked for.
           - type: statistic
             entity: sensor.ac_in_grid_consumption_on_l1
             name: Imported today
@@ -111,17 +127,6 @@ views:
             state_content:
               - state
               - last_changed
-
-          - type: statistics-graph
-            title: Grid import per day
-            days_to_show: 14
-            period: day
-            chart_type: bar
-            stat_types:
-              - change
-            entities:
-              - entity: sensor.ac_in_grid_consumption_on_l1
-                name: Imported
 
       # ------------------------------------------------------------- internet
       - type: grid

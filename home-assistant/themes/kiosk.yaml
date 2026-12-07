@@ -1,0 +1,98 @@
+# kiosk -- the dark theme the Overview dashboard runs in on the wall tablet.
+#
+# Picked up by `frontend: themes: !include_dir_merge_named themes` in
+# ../values.yaml, which was already declared there but had no directory behind
+# it until this file existed. Each file in here contributes its own top-level
+# key as the theme name, so this one registers a theme called `kiosk`, selected
+# by `theme: kiosk` on the Overview view.
+#
+# Unlike the dashboards, a change in here does NOT land on its own. Themes are
+# read once at startup, so editing this file needs the `frontend.reload_themes`
+# action afterwards -- or a pod restart, which is what adding the mount itself
+# caused the first time.
+#
+# Two jobs, not one:
+#
+#   1. Dark. Every variable below is set rather than inherited, because an
+#      incomplete theme is worse than none: Home Assistant falls back to its
+#      LIGHT defaults for anything left out, which produces light text on light
+#      cards rather than a tidy partial result.
+#
+#   2. Three columns on the tablet. The MediaPad T5 is 1920x1200 physical, but
+#      Home Assistant sets `<meta name="viewport" content="width=device-width">`,
+#      so at the tablet's 2x density the CSS viewport is about 960px however the
+#      webview is configured -- Fully Kiosk's initialScale and desktopMode were
+#      both tried and neither moves it. At the stock column sizing (min 320px,
+#      gap 32px) three columns need 3*320 + 2*32 = 1024px, which does not fit in
+#      960, so the view dropped to two and the Internet section wrapped beneath
+#      Hot water. Narrowing the minimum to 280 and halving the gap brings that
+#      to 3*280 + 2*16 = 872px, which fits with room to spare.
+kiosk:
+  # --- sections view density: the reason three columns now fit -------------
+  ha-view-sections-column-min-width: 280px
+  ha-view-sections-column-max-width: 420px
+  ha-view-sections-column-gap: 16px
+  ha-view-sections-row-gap: 16px
+
+  # --- brand ---------------------------------------------------------------
+  primary-color: "#4a9eff"
+  dark-primary-color: "#2b7fd4"
+  light-primary-color: "#7db8ff"
+  accent-color: "#ffb74d"
+
+  # --- text ----------------------------------------------------------------
+  primary-text-color: "#e4e4e4"
+  secondary-text-color: "#9a9a9a"
+  text-primary-color: "#ffffff"
+  disabled-text-color: "#6b6b6b"
+
+  # --- surfaces ------------------------------------------------------------
+  primary-background-color: "#121212"
+  secondary-background-color: "#1b1b1b"
+  divider-color: "rgba(228,228,228,0.12)"
+
+  # --- cards ---------------------------------------------------------------
+  card-background-color: "#1e1e1e"
+  ha-card-background: "#1e1e1e"
+  ha-card-border-color: "rgba(228,228,228,0.10)"
+  ha-card-border-radius: 12px
+  ha-card-box-shadow: none
+
+  # --- app header and sidebar ----------------------------------------------
+  app-header-background-color: "#121212"
+  app-header-text-color: "#e4e4e4"
+  sidebar-background-color: "#1b1b1b"
+  sidebar-text-color: "#e4e4e4"
+  sidebar-icon-color: "#9a9a9a"
+  sidebar-selected-text-color: "#4a9eff"
+  sidebar-selected-icon-color: "#4a9eff"
+
+  # --- icons and states ----------------------------------------------------
+  state-icon-color: "#9a9a9a"
+  state-icon-active-color: "#ffc107"
+  paper-item-icon-color: "#9a9a9a"
+  paper-item-icon-active-color: "#ffc107"
+  paper-listbox-background-color: "#1e1e1e"
+
+  # --- controls ------------------------------------------------------------
+  input-fill-color: "#262626"
+  input-ink-color: "#e4e4e4"
+  input-label-ink-color: "#9a9a9a"
+  input-idle-line-color: "rgba(228,228,228,0.24)"
+  switch-checked-color: "#4a9eff"
+  slider-color: "#4a9eff"
+  slider-secondary-color: "#2b7fd4"
+
+  # --- tables and graphs ---------------------------------------------------
+  table-row-background-color: "#1e1e1e"
+  table-row-alternative-background-color: "#242424"
+  history-unknown-color: "#3a3a3a"
+
+  # --- the three semantic colours the gauges use ---------------------------
+  # Referenced as var(--error-color) / var(--warning-color) /
+  # var(--success-color) by the gauge segments in ../dashboards/overview.yaml.
+  # Lifted slightly from the light-theme values so they stay legible on #1e1e1e.
+  error-color: "#e35b5b"
+  warning-color: "#f0a63a"
+  success-color: "#4caf72"
+  info-color: "#4a9eff"

@@ -1,0 +1,27 @@
+# The frontend themes in ../themes, handed to Home Assistant as files on disk.
+#
+# ../values.yaml has declared `frontend: themes: !include_dir_merge_named themes`
+# for a long time, but /config/themes never existed on the PVC -- the directive
+# resolved to nothing and no theme was available to select. This ConfigMap and
+# the matching entry in additionalMounts are what finally put a directory there.
+#
+# Lives in the umbrella chart's templates/ for the same reason as
+# dashboards-configmap.yaml: .Files is scoped to the chart whose template reads
+# it, so a template under charts/local/ could not glob ../themes.
+#
+# Mounted at /config/themes with no subPath, matching the dashboards. The
+# no-subPath part still matters for the usual reason -- a subPath mount never
+# receives ConfigMap updates -- but it buys less here than it does for
+# dashboards: Home Assistant reads themes once at startup, so a changed file
+# becomes visible to the pod on its own and still needs `frontend.reload_themes`
+# before anyone sees it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hass-themes
+  namespace: home-assistant
+data:
+{{- range $path, $_ := .Files.Glob "themes/*.yaml" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+{{- end }}

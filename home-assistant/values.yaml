@@ -64,6 +64,9 @@ home-assistant:
     - name: automations
       configMap:
         name: hass-automations
+    - name: themes
+      configMap:
+        name: hass-themes
 
   additionalMounts:
     - name: dashboards
@@ -72,6 +75,11 @@ home-assistant:
     # take effect -- see templates/automations-configmap.yaml.
     - name: automations
       mountPath: /config/automations
+    # `frontend: themes:` below has pointed at this directory all along, but
+    # nothing ever created it. A change under here needs `frontend.reload_themes`
+    # -- see templates/themes-configmap.yaml.
+    - name: themes
+      mountPath: /config/themes
 
   persistence:
     enabled: true
