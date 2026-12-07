@@ -1,0 +1,185 @@
+# Overview -- the bird's-eye dashboard, at /dashboard-overview
+#
+# Born in YAML. Three columns, one screen, no scrolling on the tablet
+# (MediaPad T5, 1920x1200 landscape): hot water, electricity, internet. Each
+# column is one story -- a headline gauge or number, then just enough context
+# to tell whether the headline is good news.
+#
+# Built from stock cards only. The only lovelace resources installed here are
+# kiosk-mode and hass-swipe-navigation (see ../values.yaml); there is no
+# mushroom, apexcharts or button-card, so anything from those would render as
+# a red "Custom element doesn't exist" box.
+#
+# Two things that shaped the content rather than the layout:
+#
+#   * Grid import is a `statistic` card, not a tile. The underlying sensor
+#     (ac_in_grid_consumption_on_l1) is a cumulative meter reading -- 21229.8
+#     kWh as of writing -- so its state is a number nobody wants to look at.
+#     `stat_type: change` over `period: {calendar: {period: day}}` turns it
+#     into "imported today", which is the question actually being asked. It
+#     works because that sensor has has_sum=1 in statistics_meta; a sensor
+#     without long-term statistics would render this card empty.
+#
+#   * There is no solar and no export. The system is grid + 2x Pylontech
+#     US5000 behind a MultiPlus-II, with Dynamic ESS set to PreventFeedback,
+#     and sensor.ac_in_feed_in has measured a flat 0.000 kWh over the last
+#     eight days. So there is no production card and no feed-in card here --
+#     they would be permanently zero. Battery state of charge earns its place
+#     instead: with no PV, grid and battery are the whole picture.
+#
+#     Note that SoC is currently frozen. venus_dc_battery_charge_energy last
+#     moved on 2026-11-12 (8.04 kWh that day) and has read a flat 0.00 since,
+#     while grid import carried on at 10-19 kWh/day; SoC itself has sat at
+#     74-76%. Whether the battery stopped cycling or the Victron integration
+#     stopped reporting it is unresolved. The `last_changed` in the battery
+#     tile's state_content is deliberate: a stale timestamp there is the
+#     cheapest way to see this from across the room.
+#
+# Colours are theme variables rather than hex so this follows the active
+# theme in both light and dark.
+views:
+  - title: Overview
+    path: overview
+    type: sections
+    max_columns: 3
+    sections:
+
+      # ---------------------------------------------------------------- water
+      - type: grid
+        column_span: 1
+        cards:
+          - type: heading
+            heading: Hot water
+            icon: mdi:water-thermometer
+            badges:
+              - type: entity
+                entity: sensor.daikin_altherma_desired_tank_temperature
+                show_state: true
+                state_content: state
+                name: Setpoint
+
+          # 20-60 matches the tank's working range rather than 0-100, so the
+          # needle actually travels. Green starts at 45 because that is where
+          # there is a useful amount of hot water left, not at the 40 setpoint
+          # -- the setpoint is where reheating begins, not where it runs out.
+          - type: gauge
+            entity: sensor.daikin_altherma_tank_temperature
+            name: DHW tank
+            min: 20
+            max: 60
+            needle: true
+            segments:
+              - from: 20
+                color: var(--error-color)
+              - from: 35
+                color: var(--warning-color)
+              - from: 45
+                color: var(--success-color)
+
+      # ---------------------------------------------------------- electricity
+      - type: grid
+        column_span: 1
+        cards:
+          - type: heading
+            heading: Electricity
+            icon: mdi:transmission-tower-import
+            badges:
+              - type: entity
+                entity: sensor.ac_in_power_on_l1
+                show_state: true
+                state_content: state
+                name: Now
+              - type: entity
+                entity: sensor.pylontech_battery_id_512_charge
+                show_state: true
+                state_content: state
+                name: Battery
+
+          - type: statistic
+            entity: sensor.ac_in_grid_consumption_on_l1
+            name: Imported today
+            icon: mdi:transmission-tower-import
+            stat_type: change
+            period:
+              calendar:
+                period: day
+
+          - type: tile
+            entity: sensor.pylontech_battery_id_512_charge
+            name: Battery
+            icon: mdi:battery-charging-70
+            state_content:
+              - state
+              - last_changed
+
+          - type: statistics-graph
+            title: Grid import per day
+            days_to_show: 14
+            period: day
+            chart_type: bar
+            stat_types:
+              - change
+            entities:
+              - entity: sensor.ac_in_grid_consumption_on_l1
+                name: Imported
+
+      # ------------------------------------------------------------- internet
+      - type: grid
+        column_span: 1
+        cards:
+          - type: heading
+            heading: Internet
+            icon: mdi:speedometer
+            badges:
+              - type: entity
+                entity: sensor.internet_connection_internet_latency
+                show_state: true
+                state_content: state
+                name: Latency
+              - type: entity
+                entity: binary_sensor.internet_degraded
+                show_state: true
+                state_content: state
+                name: Health
+
+          # Scaled to the line, not to the gauge's defaults: this is gigabit
+          # fibre, last measured 930 down / 420 up. Green begins at roughly
+          # 70% of the headline rate, which is where a result stops being
+          # worth a second look.
+          - type: gauge
+            entity: sensor.internet_connection_internet_download_speed
+            name: Download
+            min: 0
+            max: 1000
+            needle: true
+            segments:
+              - from: 0
+                color: var(--error-color)
+              - from: 300
+                color: var(--warning-color)
+              - from: 700
+                color: var(--success-color)
+
+          - type: gauge
+            entity: sensor.internet_connection_internet_upload_speed
+            name: Upload
+            min: 0
+            max: 500
+            needle: true
+            segments:
+              - from: 0
+                color: var(--error-color)
+              - from: 150
+                color: var(--warning-color)
+              - from: 350
+                color: var(--success-color)
+
+          # One timestamp, not one per direction: both speeds come out of the
+          # same speedtest run, so they are always equally old. state_content
+          # is last_changed alone -- the two gauges above already carry the
+          # numbers, and what they do not say is how old they are.
+          - type: tile
+            entity: sensor.internet_connection_internet_download_speed
+            name: Last test
+            icon: mdi:clock-outline
+            state_content: last_changed

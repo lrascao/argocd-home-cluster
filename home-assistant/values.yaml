@@ -284,6 +284,14 @@ home-assistant:
             title: Network
             icon: mdi:speedometer
             show_in_sidebar: true
+          # Born in YAML like dashboard-network above, so the same note about
+          # the required hyphen applies.
+          dashboard-overview:
+            mode: yaml
+            filename: dashboards/overview.yaml
+            title: Overview
+            icon: mdi:view-dashboard-outline
+            show_in_sidebar: true
 
       mqtt:
         sensor:

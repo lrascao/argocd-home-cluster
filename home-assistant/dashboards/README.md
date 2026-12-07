@@ -1,7 +1,7 @@
 # Dashboards
 
-Everything that appears as a dashboard in this Home Assistant's sidebar. Two of
-these files are live configuration; two are records of things that cannot be
+Everything that appears as a dashboard in this Home Assistant's sidebar. Four
+of these files are live configuration; two are records of things that cannot be
 driven from git. Knowing which is which is the whole point of this file.
 
 | File | Status | How it reaches Home Assistant |
@@ -9,13 +9,14 @@ driven from git. Knowing which is which is the whole point of this file.
 | `climate.yaml` | **source of truth** | ConfigMap → `/config/dashboards`, `mode: yaml` |
 | `tablet.yaml` | **source of truth** | ConfigMap → `/config/dashboards`, `mode: yaml` |
 | `network.yaml` | **source of truth** | ConfigMap → `/config/dashboards`, `mode: yaml` |
+| `overview.yaml` | **source of truth** | ConfigMap → `/config/dashboards`, `mode: yaml` |
 | `map.yaml` | record only | still `mode: storage` on the PVC |
 | `energy-preferences.yaml` | record only | built-in panel, no YAML schema exists |
 
-## The two that are live
+## The four that are live
 
-Edit `climate.yaml`, `tablet.yaml` or `network.yaml`, push, and the change
-lands on its own.
+Edit `climate.yaml`, `tablet.yaml`, `network.yaml` or `overview.yaml`, push,
+and the change lands on its own.
 No pod restart and no reload action, which is worth understanding rather than
 trusting:
 
@@ -27,7 +28,7 @@ directory and swaps the `..data` symlink, so the projected file's mtime moves.
 its cache is older, then fires `EVENT_LOVELACE_UPDATED` — so an already-open
 browser updates too. Allow about a minute for the kubelet sync.
 
-The cost: **the UI editor is read-only for these two.** Every change is a
+The cost: **the UI editor is read-only for all four.** Every change is a
 commit. That is inherent to `mode: yaml`, not a limitation of this setup.
 
 Registration — title, icon, sidebar visibility — is declared in the `lovelace:`
