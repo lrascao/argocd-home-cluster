@@ -160,19 +160,28 @@ home-assistant:
       # forever, invisible to this repo and to helm. A fresh volume would have
       # lost this block silently.
       #
-      # The address is deliberately left exactly as it was found. The tablet is
-      # at 192.168.3.53, which is the host the fully_kiosk integration talks to,
-      # so 192.168.1.53 matches nothing and this bypass has never granted anyone
-      # anything. Pointing it at the real address would switch passwordless
-      # access on for the first time rather than restore something that broke:
-      # that is a decision to take deliberately, not a typo to tidy up.
+      # The address was 192.168.1.53/32 until 2026-12-07, which matched nothing:
+      # the tablet is at 192.168.3.53, the host the fully_kiosk integration
+      # talks to (config entry "HUAWEI MediaPad T5"). So this bypass sat here
+      # inert and every kiosk session went through the normal login form.
+      #
+      # Pointed at the real address deliberately, not as a typo fix: it turns
+      # passwordless access on for the first time. What it rests on is that
+      # 192.168.3.53 stays the tablet -- there is no device identity here, only
+      # an IP, so a DHCP lease handed to something else would hand it this
+      # login too. Keep the reservation for AC:BD:70:93:8A:DD in place.
+      #
+      # Blast radius is bounded by the account, not by the network: `kiosk`
+      # (fe3bae3762fe409b819ce86900b26007) is in system-users, not admin, and
+      # is flagged local_only, so it cannot be used from outside the LAN even
+      # with a valid session.
       homeassistant:
         auth_providers:
           - type: trusted_networks
             trusted_networks:
-              - 192.168.1.53/32 # as found -- the tablet is actually at .3.53
+              - 192.168.3.53/32 # the tablet -- see the note above
             trusted_users:
-              192.168.1.53: fe3bae3762fe409b819ce86900b26007
+              192.168.3.53: fe3bae3762fe409b819ce86900b26007
             allow_bypass_login: true
           - type: homeassistant # keep this so other devices still get normal login
 
