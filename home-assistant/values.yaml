@@ -165,11 +165,32 @@ home-assistant:
       # talks to (config entry "HUAWEI MediaPad T5"). So this bypass sat here
       # inert and every kiosk session went through the normal login form.
       #
-      # Pointed at the real address deliberately, not as a typo fix: it turns
-      # passwordless access on for the first time. What it rests on is that
-      # 192.168.3.53 stays the tablet -- there is no device identity here, only
-      # an IP, so a DHCP lease handed to something else would hand it this
-      # login too. Keep the reservation for AC:BD:70:93:8A:DD in place.
+      # The address is now right and the bypass STILL does not fire, because
+      # Home Assistant never sees the tablet's address. Measured 2026-12-07 by
+      # probing each path with this same hostname and reading the envoy access
+      # log: a LAN client on node :443 arrives as the node's own IP
+      # (192.168.3.41), and one that resolves home-assistant.88288338.xyz
+      # publicly hairpins out to 89.115.22.154 and back, masqueraded the same
+      # way. The tablet lands as 192.168.3.41, so 192.168.3.53/32 matches
+      # nothing -- exactly as dead as the 192.168.1.53/32 it replaced, for a
+      # different reason.
+      #
+      # Left pointed at the real address anyway: it is the correct value, and
+      # it starts working the moment the path stops masquerading. What that
+      # needs is an internal A record for home-assistant.88288338.xyz aimed at
+      # the nodes plus a URL on :30443 -- contour-envoy's NodePort has
+      # externalTrafficPolicy Local, and a probe through it arrived with its
+      # real address intact. Keeping the hostname matters: the cert is
+      # *.88288338.xyz and the HTTPProxy matches that fqdn only.
+      #
+      # Do NOT "fix" this by trusting 192.168.3.41. Every LAN device arrives
+      # as that address, so with allow_bypass_login the whole network would be
+      # signed in as `kiosk` without a prompt.
+      #
+      # Until then the tablet logs in once with the `kiosk` password and keeps
+      # the refresh token, which is how it actually runs today. If it is ever
+      # pointed at a real address, note there is no device identity here, only
+      # an IP, so keep the DHCP reservation for AC:BD:70:93:8A:DD in place.
       #
       # Blast radius is bounded by the account, not by the network: `kiosk`
       # (fe3bae3762fe409b819ce86900b26007) is in system-users, not admin, and
