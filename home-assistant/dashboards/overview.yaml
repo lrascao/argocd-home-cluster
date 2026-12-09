@@ -1,9 +1,9 @@
 # Overview -- the bird's-eye dashboard, at /dashboard-overview
 #
 # Born in YAML. Three columns, one screen, no scrolling on the tablet
-# (MediaPad T5, 1920x1200 landscape): hot water, electricity, internet. Each
-# column is one story -- a headline gauge or number, then just enough context
-# to tell whether the headline is good news.
+# (MediaPad T5, 1920x1200 landscape): hot water and rooms, electricity,
+# internet. Each column is one story -- a headline gauge or number, then just
+# enough context to tell whether the headline is good news.
 #
 # Built from stock cards only. The only lovelace resources installed here are
 # kiosk-mode and hass-swipe-navigation (see ../values.yaml); there is no
@@ -27,13 +27,17 @@
 #     they would be permanently zero. Battery state of charge earns its place
 #     instead: with no PV, grid and battery are the whole picture.
 #
-#     Note that SoC is currently frozen. venus_dc_battery_charge_energy last
-#     moved on 2026-11-12 (8.04 kWh that day) and has read a flat 0.00 since,
-#     while grid import carried on at 10-19 kWh/day; SoC itself has sat at
-#     74-76%. Whether the battery stopped cycling or the Victron integration
-#     stopped reporting it is unresolved. The `last_changed` in the battery
-#     tile's state_content is deliberate: a stale timestamp there is the
-#     cheapest way to see this from across the room.
+#     Note that the battery never charges. SoC is not frozen -- the sensor
+#     updates every few minutes -- it only ever falls: 81% on 11-28 down to
+#     74% on 12-07, about 1% a day, with no recharge in between. That is
+#     standby drain, and the reason is upstream of this dashboard: the
+#     MultiPlus-II reports state=off and connected=off, venus_system_state is
+#     off, venus_dc_battery_state is idle at 0.0 W, and
+#     venus_ess_max_charge_voltage is 0.0 V while the Pylontechs advertise
+#     53.2 V. The battery itself is healthy (SoH 98%, both modules online,
+#     every alarm no_alarm), so nothing can charge it because the inverter is
+#     off, not because the pack is faulty. Grid import therefore covers the
+#     entire house load, which is what the two Electricity badges now show.
 #
 # Colours are theme variables rather than hex so this follows the active
 # theme in both light and dark.
@@ -81,6 +85,106 @@ views:
               - from: 45
                 color: var(--success-color)
 
+          # ----------------------------------------------------------- rooms
+          # A second heading inside this same section rather than a fourth
+          # column: max_columns is 3 and the tablet fits exactly three, so a
+          # fourth would wrap and bring back the scrolling this view exists to
+          # avoid. This column had the space going spare -- the DHW gauge was
+          # alone in it.
+          #
+          # Target and Outside are badges, not tiles, for two reasons. A tile
+          # at columns: 6 gets about 150px here and clips its text (the note
+          # in the Electricity section has the detail), and three stacked
+          # full-width tiles would make this the tallest column and start
+          # stretching the others. Badges are also what both other headings
+          # already use for exactly this -- context next to a headline.
+          - type: heading
+            heading: Rooms
+            icon: mdi:home-thermometer
+            badges:
+              - type: entity
+                entity: sensor.daikin_altherma_desired_room_temperature
+                show_state: true
+                state_content: state
+                name: Target
+              - type: entity
+                entity: sensor.daikin_altherma_outdoor_temperature
+                show_state: true
+                state_content: state
+                name: Outside
+
+          # Indoor is the headline; the badges above are what make it mean
+          # something. 16C indoors is fine against a 15C target and alarming
+          # against a 21C one, and the outdoor reading says how hard the heat
+          # pump is having to work to hold the gap.
+          - type: tile
+            entity: sensor.daikin_altherma_room_temperature
+            name: Indoor
+            icon: mdi:thermometer
+            grid_options:
+              columns: 12
+
+          # Humidity for all five rooms in one block, banded red/amber/green
+          # instead of five separate readings to compare by eye.
+          #
+          # This is a markdown card because it is the only stock card that can
+          # colour itself by value. Gauges can (see above) but five of them do
+          # not fit, and tile/badge `color:` is a static string -- there is no
+          # templating on it. What a markdown card CANNOT do is inline CSS:
+          # HA sanitises the rendered HTML through xss with
+          # getDefaultWhiteList(), where `span` is allowed with an empty
+          # attribute list and no `css` option is set, so `style="color: ..."`
+          # is stripped before it reaches the DOM. `ha-alert` is the way
+          # through -- the whitelist explicitly permits it with `alert-type`
+          # and `title`, and its four types are themed error/warning/success/
+          # info. So the colour comes from the alert type, not from CSS.
+          #
+          # Grouped by band rather than one alert per room: at a glance from
+          # across the room the question is "is anywhere damp", not "what is
+          # the kitchen at". Bands are >=70% damp (mould territory), 60-70%
+          # or <35% worth watching, 35-60% comfortable. The zigbee sensors
+          # report as bare "Humidity" with no device name -- the devices are
+          # named only by IEEE address -- so the room names are hardcoded
+          # here, exactly as climate.yaml already does for the same five.
+          - type: markdown
+            content: |-
+              {%- set rooms = [
+                   ('Suite Bathroom', 'sensor.0x18690afffe44e375_humidity'),
+                   ('Bathroom',       'sensor.0xb0e8e8fffe5f2250_humidity'),
+                   ('Kitchen',        'sensor.0x70d07efffea417a6_humidity'),
+                   ('Living Room',    'sensor.0xf044d3fffeba852f_humidity'),
+                   ('Hall',           'sensor.0x70d07efffee93df0_humidity')
+                 ] -%}
+              {%- set ns = namespace(damp=[], watch=[], ok=[], dead=[]) -%}
+              {%- for name, eid in rooms -%}
+                {%- set v = states(eid) -%}
+                {%- if v in ['unknown', 'unavailable', 'none', ''] -%}
+                  {%- set ns.dead = ns.dead + [name] -%}
+                {%- else -%}
+                  {%- set rh = v | float(-1) -%}
+                  {%- if rh < 0 -%}
+                    {%- set ns.dead = ns.dead + [name] -%}
+                  {%- elif rh >= 70 -%}
+                    {%- set ns.damp = ns.damp + [(rh, name)] -%}
+                  {%- elif rh >= 60 or rh < 35 -%}
+                    {%- set ns.watch = ns.watch + [(rh, name)] -%}
+                  {%- else -%}
+                    {%- set ns.ok = ns.ok + [(rh, name)] -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {%- macro band(items) -%}
+              {%- for rh, name in items | sort(reverse=true) -%}
+              {{ name }} {{ rh | round(0) | int }}%{{ ', ' if not loop.last }}
+              {%- endfor -%}
+              {%- endmacro -%}
+              {% if ns.damp %}<ha-alert alert-type="error" title="Damp">{{ band(ns.damp) }}</ha-alert>{% endif %}
+              {% if ns.watch %}<ha-alert alert-type="warning" title="Humid">{{ band(ns.watch) }}</ha-alert>{% endif %}
+              {% if ns.ok %}<ha-alert alert-type="success" title="Comfortable">{{ band(ns.ok) }}</ha-alert>{% endif %}
+              {% if ns.dead %}<ha-alert alert-type="info" title="Not reporting">{{ ns.dead | join(', ') }}</ha-alert>{% endif %}
+            grid_options:
+              columns: 12
+
       # ---------------------------------------------------------- electricity
       - type: grid
         column_span: 1
@@ -93,7 +197,18 @@ views:
                 entity: sensor.ac_in_power_on_l1
                 show_state: true
                 state_content: state
-                name: Now
+                name: Grid
+              # Grid and House side by side on purpose. Grid is what the meter
+              # is pulling, House is what the house is actually drawing, and
+              # the gap between them is what anything other than the grid is
+              # contributing. Right now they track each other within a few
+              # watts, which is the quickest way to see that the battery is
+              # doing nothing -- see the note at the top of this file.
+              - type: entity
+                entity: sensor.venus_ac_loads_on_l1
+                show_state: true
+                state_content: state
+                name: House
               - type: entity
                 entity: sensor.pylontech_battery_id_512_charge
                 show_state: true
