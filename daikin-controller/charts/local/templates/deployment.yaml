@@ -19,7 +19,9 @@ spec:
         app: daikin-controller
     spec:
       containers:
-      - image: registry.88288338.xyz/daikin-controller:latest
+      # Built from ansible-local-network/services/daikin-controller; this tag
+      # and its ./VERSION must agree.
+      - image: registry.88288338.xyz/daikin-controller:0.1.0
         name: controller
         ports:
         - name: liveness-port
