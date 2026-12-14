@@ -728,14 +728,20 @@ home-assistant:
                 - daikin_altherma
               name: "Daikin Altherma"
               manufacturer: "Daikin"
-          - name: "Last report from unit"
-            unique_id: daikin_altherma_unit_updated_at
+          # This slot was "Last report from unit" (unit_updated_at) until the
+          # real payload showed Onecta has no such field. Reused rather than
+          # removed: the init merge never deletes, so a dropped entry would
+          # live on in the PVC copy. Same keys as before, so nothing bleeds.
+          # expire_after 0 (never) rather than absent, for the same reason:
+          # this one should keep showing when the last good fetch was.
+          - name: "Last fetch"
+            unique_id: daikin_altherma_last_fetch
             state_topic: "daikin/altherma/state"
-            value_template: "{{ `{{ value_json.unit_updated_at }}` }}"
+            value_template: "{{ `{{ value_json.fetched_at }}` }}"
             device_class: timestamp
             entity_category: diagnostic
             availability_topic: "daikin/altherma/status"
-            expire_after: 1800
+            expire_after: 0
             device:
               identifiers:
                 - daikin_altherma
