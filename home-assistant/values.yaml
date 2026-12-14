@@ -997,6 +997,124 @@ home-assistant:
                   green
                 {% endif %}
 
+        # Heating, phase 1 (2026-12-14): what the rooms that matter are at,
+        # against what the heat pump thinks. Appended as a new block at the end
+        # of this list for the same reason the Daikin MQTT sensors are appended:
+        # the init merge pairs list entries BY INDEX with the PVC copy.
+        #
+        # The heat pump controls on the wired controller in the hall, which
+        # sits by a large radiator and carries a room sensor offset of -2.5 C
+        # set on the indoor unit (not visible through Onecta; read off the unit
+        # 2026-12-14 -- change OFFSET below if that setting changes). What it
+        # shows, sensor.daikin_altherma_room_temperature, already has the
+        # offset applied.
+        #
+        # Comfort temperature is the mean of the comfort rooms: the living room
+        # now, the two bedrooms once their sensors are paired -- add their
+        # temperature entities to BOTH rooms lists, nothing else changes.
+        - sensor:
+            - name: "Comfort temperature"
+              unique_id: heating_comfort_temperature
+              device_class: temperature
+              state_class: measurement
+              unit_of_measurement: "°C"
+              icon: mdi:sofa-outline
+              availability: |-
+                {% set rooms = ['sensor.0xf044d3fffeba852f_temperature'] %}
+                {{ `{{ rooms | select('has_value') | list | length > 0 }}` }}
+              state: |-
+                {% set rooms = ['sensor.0xf044d3fffeba852f_temperature'] %}
+                {% set ns = namespace(t=[]) %}
+                {% for r in rooms %}{% set v = states(r) | float(none) %}{% if v is not none %}{% set ns.t = ns.t + [v] %}{% endif %}{% endfor %}
+                {% if ns.t | length == 0 %}
+                  None
+                {% else %}
+                  {{ `{{ (ns.t | sum / ns.t | length) | round(2) }}` }}
+                {% endif %}
+
+            # Daikin reading minus comfort temperature. Negative: the heat pump
+            # believes the house is colder than the comfort rooms are, so it
+            # over-heats them; positive: it under-heats them. This is the error
+            # phase 2 sets out to remove.
+            - name: "Heat pump thermostat error"
+              unique_id: heating_thermostat_error
+              state_class: measurement
+              unit_of_measurement: "°C"
+              icon: mdi:thermometer-alert
+              availability: |-
+                {% set a = states('sensor.daikin_altherma_room_temperature') | float(none) %}
+                {% set b = states('sensor.comfort_temperature') | float(none) %}
+                {{ `{{ a is not none and b is not none }}` }}
+              state: |-
+                {% set a = states('sensor.daikin_altherma_room_temperature') | float(none) %}
+                {% set b = states('sensor.comfort_temperature') | float(none) %}
+                {% if a is none or b is none %}
+                  None
+                {% else %}
+                  {{ `{{ (a - b) | round(2) }}` }}
+                {% endif %}
+
+            # What the hall controller itself measures, before the offset.
+            - name: "Hall controller raw temperature"
+              unique_id: heating_hall_controller_raw
+              device_class: temperature
+              state_class: measurement
+              unit_of_measurement: "°C"
+              icon: mdi:thermostat
+              availability: |-
+                {% set a = states('sensor.daikin_altherma_room_temperature') | float(none) %}
+                {{ `{{ a is not none }}` }}
+              state: |-
+                {% set OFFSET = -2.5 %}
+                {% set a = states('sensor.daikin_altherma_room_temperature') | float(none) %}
+                {% if a is none %}
+                  None
+                {% else %}
+                  {{ `{{ (a - OFFSET) | round(1) }}` }}
+                {% endif %}
+
+            # Raw hall controller minus the Zigbee sensor in the same hall: how
+            # much the radiator (and placement) warms the controller. About
+            # +0.75 C with the radiator cold, +1.3 to +1.75 C once heating runs
+            # (Aug to Dec 2026 history).
+            - name: "Hall radiator effect"
+              unique_id: heating_hall_radiator_effect
+              state_class: measurement
+              unit_of_measurement: "°C"
+              icon: mdi:radiator
+              availability: |-
+                {% set a = states('sensor.hall_controller_raw_temperature') | float(none) %}
+                {% set b = states('sensor.0x70d07efffee93df0_temperature') | float(none) %}
+                {{ `{{ a is not none and b is not none }}` }}
+              state: |-
+                {% set a = states('sensor.hall_controller_raw_temperature') | float(none) %}
+                {% set b = states('sensor.0x70d07efffee93df0_temperature') | float(none) %}
+                {% if a is none or b is none %}
+                  None
+                {% else %}
+                  {{ `{{ (a - b) | round(2) }}` }}
+                {% endif %}
+
+            # The Daikin outdoor unit stands in the sun: it read 29 C at noon
+            # on 2026-12-14 while met.no said 12. This is the outdoor reference
+            # for heating analysis; unlike the weather entity's attribute it
+            # gets long-term statistics.
+            - name: "Outdoor temperature"
+              unique_id: outdoor_temperature_met
+              device_class: temperature
+              state_class: measurement
+              unit_of_measurement: "°C"
+              availability: |-
+                {% set t = state_attr('weather.forecast_home', 'temperature') %}
+                {{ `{{ t is number }}` }}
+              state: |-
+                {% set t = state_attr('weather.forecast_home', 'temperature') %}
+                {% if t is number %}
+                  {{ `{{ t }}` }}
+                {% else %}
+                  None
+                {% endif %}
+
       # Delivery path for the red alarm: go-whatsapp-web-multidevice in the
       # whatsapp-bridge namespace, the same gateway the bridge itself sends its
       # replies through. services/whatsapp-bridge/whatsapp.go in the ansible

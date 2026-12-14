@@ -92,12 +92,27 @@ views:
           # avoid. This column had the space going spare -- the DHW gauge was
           # alone in it.
           #
-          # Target and Outside are badges, not tiles, for two reasons. A tile
-          # at columns: 6 gets about 150px here and clips its text (the note
-          # in the Electricity section has the detail), and three stacked
-          # full-width tiles would make this the tallest column and start
-          # stretching the others. Badges are also what both other headings
+          # Target, Heat pump and Outside are badges, not tiles, for two
+          # reasons. A tile at columns: 6 gets about 150px here and clips its
+          # text (the note in the Electricity section has the detail), and
+          # three stacked full-width tiles would make this the tallest column
+          # and start stretching the others. Badges are also what both other headings
           # already use for exactly this -- context next to a headline.
+          #
+          # Heading badges show an icon and a value, never the name (show_name
+          # is false for them), so each one sets its own icon -- otherwise
+          # three thermometers would sit side by side. Three badges fit the
+          # tablet's column; Electricity carries three as well.
+          #
+          #   Target     the heat pump's room setpoint
+          #   Heat pump  what the heat pump THINKS the room is: the hall
+          #              controller, by a radiator, with a -2.5 C offset set
+          #              on the indoor unit. Compare it with Comfort below:
+          #              the gap is the thermostat error (Climate dashboard,
+          #              Heating view).
+          #   Outside    met.no, not the Daikin outdoor unit, which stands in
+          #              the sun and read 29 C at noon on 2026-12-14 against
+          #              met.no's 12.
           - type: heading
             heading: Rooms
             icon: mdi:home-thermometer
@@ -107,20 +122,54 @@ views:
                 show_state: true
                 state_content: state
                 name: Target
+                icon: mdi:target
               - type: entity
-                entity: sensor.daikin_altherma_outdoor_temperature
+                entity: sensor.daikin_altherma_room_temperature
+                show_state: true
+                state_content: state
+                name: Heat pump
+                icon: mdi:heat-pump-outline
+              - type: entity
+                entity: sensor.outdoor_temperature
                 show_state: true
                 state_content: state
                 name: Outside
+                icon: mdi:sun-thermometer-outline
 
-          # Indoor is the headline; the badges above are what make it mean
-          # something. 16C indoors is fine against a 15C target and alarming
-          # against a 21C one, and the outdoor reading says how hard the heat
-          # pump is having to work to hold the gap.
+          # Comfort is the headline: the mean of the rooms the heating is for
+          # (living room now, the two bedrooms once their sensors are paired;
+          # a template sensor in ../values.yaml). It replaced "Indoor", which
+          # was the heat pump's hall reading -- the one number in the house
+          # known not to reflect the rooms.
           - type: tile
-            entity: sensor.daikin_altherma_room_temperature
-            name: Indoor
-            icon: mdi:thermometer
+            entity: sensor.comfort_temperature
+            name: Comfort
+            icon: mdi:sofa-outline
+            grid_options:
+              columns: 12
+
+          # Takes no space unless there is something to act on: a heat pump
+          # fault or warning, or no data from it for 30 min (expire_after on
+          # the Daikin sensors). Same ha-alert trick as the humidity card.
+          - type: conditional
+            conditions:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity: binary_sensor.daikin_altherma_fault
+                    state: "on"
+                  - condition: state
+                    entity: binary_sensor.daikin_altherma_warning
+                    state: "on"
+                  - condition: state
+                    entity: sensor.daikin_altherma_room_temperature
+                    state: unavailable
+            card:
+              type: markdown
+              content: |-
+                {% if is_state('binary_sensor.daikin_altherma_fault', 'on') %}<ha-alert alert-type="error" title="Heat pump fault">{{ states('sensor.daikin_altherma_error_code') }}</ha-alert>{% endif %}
+                {% if is_state('binary_sensor.daikin_altherma_warning', 'on') %}<ha-alert alert-type="warning" title="Heat pump warning">{{ states('sensor.daikin_altherma_error_code') }}</ha-alert>{% endif %}
+                {% set lf = states('sensor.daikin_altherma_last_fetch') | as_datetime(none) %}{% if is_state('sensor.daikin_altherma_room_temperature', 'unavailable') %}<ha-alert alert-type="info" title="Heat pump not reporting">{{ 'Last good fetch ' ~ relative_time(lf) ~ ' ago' if lf else 'The controller is offline' }}</ha-alert>{% endif %}
             grid_options:
               columns: 12
 

@@ -38,15 +38,64 @@ views:
             min: 20
             max: 60
             needle: true
+      # Heating, led by the rooms that matter rather than by the heat pump's
+      # own reading. The heat pump controls on the wired controller in the
+      # hall, which sits by a large radiator and has a -2.5 C offset set on
+      # the indoor unit, so its "room temperature" is neither a room nor a
+      # plain measurement. Comfort temperature is the mean of the comfort
+      # rooms (living room now, the two bedrooms once their sensors are
+      # paired) and Thermostat error is the heat pump's reading minus it:
+      # negative means it thinks the house is colder than it is and overheats
+      # the comfort rooms. Both are template sensors in ../values.yaml.
+      #
+      # Outside is met.no, not the Daikin outdoor unit, which stands in the
+      # sun and read 29 C at noon on 2026-12-14 against met.no's 12.
       - type: grid
         cards:
           - type: entities
-            title: Heat pump
+            title: Heating
             entities:
-              - sensor.daikin_altherma_room_temperature
-              - sensor.daikin_altherma_desired_room_temperature
-              - sensor.daikin_altherma_leaving_water_temperature
-              - sensor.daikin_altherma_outdoor_temperature
+              - entity: sensor.comfort_temperature
+                name: Comfort rooms
+              - entity: sensor.daikin_altherma_desired_room_temperature
+                name: Target
+              - entity: sensor.daikin_altherma_room_temperature
+                name: Heat pump reading (hall)
+              - entity: sensor.heat_pump_thermostat_error
+                name: Thermostat error
+              - entity: sensor.outdoor_temperature
+                name: Outside
+              - type: divider
+              - entity: binary_sensor.daikin_altherma_space_heating
+                name: Space heating
+              - entity: sensor.daikin_altherma_leaving_water_temperature
+                name: Leaving water
+              - entity: sensor.daikin_altherma_heating_energy_today
+                name: Heating today
+              - entity: sensor.daikin_altherma_hot_water_energy_today
+                name: Hot water today
+          # Shown only when there is something to act on. The markdown
+          # renders whichever of the three is true; see overview.yaml for why
+          # colour has to come from ha-alert rather than CSS.
+          - type: conditional
+            conditions:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity: binary_sensor.daikin_altherma_fault
+                    state: "on"
+                  - condition: state
+                    entity: binary_sensor.daikin_altherma_warning
+                    state: "on"
+                  - condition: state
+                    entity: sensor.daikin_altherma_room_temperature
+                    state: unavailable
+            card:
+              type: markdown
+              content: |-
+                {% if is_state('binary_sensor.daikin_altherma_fault', 'on') %}<ha-alert alert-type="error" title="Heat pump fault">{{ states('sensor.daikin_altherma_error_code') }}</ha-alert>{% endif %}
+                {% if is_state('binary_sensor.daikin_altherma_warning', 'on') %}<ha-alert alert-type="warning" title="Heat pump warning">{{ states('sensor.daikin_altherma_error_code') }}</ha-alert>{% endif %}
+                {% set lf = states('sensor.daikin_altherma_last_fetch') | as_datetime(none) %}{% if is_state('sensor.daikin_altherma_room_temperature', 'unavailable') %}<ha-alert alert-type="info" title="Heat pump not reporting">{{ 'Last good fetch ' ~ relative_time(lf) ~ ' ago' if lf else 'The controller is offline' }}</ha-alert>{% endif %}
       # The five SNZB-02s, labelled by the area each one is assigned to in Home
       # Assistant's area registry -- which is where the room really lives; the
       # devices themselves are still named by IEEE address in both HA's device
@@ -110,19 +159,112 @@ views:
         hours_to_show: 168
         entities:
           - sensor.hrv_efficiency
-  - title: Heat pump
+  # Everything the controller publishes, plus the derived signals. Raw states
+  # are kept 10 days, so the 7-day graphs are as far back as they can go; the
+  # derived sensors start from the day they were deployed (2026-12-14).
+  - title: Heating
     path: heatpump
     cards:
+      # The core comparison. Comfort rooms is what should be at Target. Heat
+      # pump reading is what the heat pump actually holds at Target. The gap
+      # between the two hall lines is the -2.5 C offset plus the radiator.
       - type: history-graph
-        title: Temperatures (24h)
+        title: Comfort vs what the heat pump sees (48h)
+        hours_to_show: 48
+        entities:
+          - entity: sensor.comfort_temperature
+            name: Comfort rooms
+          - entity: sensor.daikin_altherma_room_temperature
+            name: Heat pump reading
+          - entity: sensor.daikin_altherma_desired_room_temperature
+            name: Target
+          - entity: sensor.0x70d07efffee93df0_temperature
+            name: Hall (Zigbee)
+          - entity: sensor.hall_controller_raw_temperature
+            name: Hall controller, raw
+
+      # Thermostat error: heat pump reading minus comfort rooms. Radiator
+      # effect: raw hall controller minus the Zigbee sensor beside it, about
+      # +0.75 C with the radiator cold and +1.3..+1.75 C once heating runs.
+      # A fixed offset can only cancel one of those.
+      - type: history-graph
+        title: Thermostat error and radiator effect (7d)
+        hours_to_show: 168
+        entities:
+          - entity: sensor.heat_pump_thermostat_error
+            name: Thermostat error
+          - entity: sensor.hall_radiator_effect
+            name: Radiator effect
+
+      - type: entities
+        title: Heat pump
+        entities:
+          - entity: binary_sensor.daikin_altherma_space_heating
+            name: Space heating
+          - entity: sensor.daikin_altherma_operation_mode
+            name: Operation mode
+          - entity: sensor.daikin_altherma_control_mode
+            name: Controlled by
+          - entity: sensor.daikin_altherma_setpoint_mode
+            name: Water setpoint mode
+          - entity: sensor.daikin_altherma_desired_leaving_water_temperature
+            name: Leaving water target
+          - entity: binary_sensor.daikin_altherma_holiday_mode
+            name: Holiday mode
+          - type: divider
+          - entity: binary_sensor.daikin_altherma_hot_water
+            name: Hot water
+          - entity: binary_sensor.daikin_altherma_hot_water_powerful_mode
+            name: Powerful mode
+          - type: divider
+          - entity: binary_sensor.daikin_altherma_fault
+            name: Fault
+          - entity: binary_sensor.daikin_altherma_warning
+            name: Warning
+          - entity: sensor.daikin_altherma_error_code
+            name: Error code
+          - entity: binary_sensor.daikin_altherma_cloud_connection
+            name: Cloud connection
+          - entity: sensor.daikin_altherma_last_fetch
+            name: Last fetch
+          - entity: sensor.daikin_altherma_api_requests_left_today
+            name: API requests left today
+
+      # Leaving water reads about 40 C all year (the ECH2O store), and its
+      # peaks are the hot-water boosts, so it is not a "heating is on" signal.
+      # Both outdoor readings, so the sun on the outdoor unit stays visible.
+      - type: history-graph
+        title: Water and outdoor (24h)
         hours_to_show: 24
         entities:
-          - sensor.daikin_altherma_leaving_water_temperature
-          - sensor.daikin_altherma_room_temperature
-          - sensor.daikin_altherma_outdoor_temperature
+          - entity: sensor.daikin_altherma_leaving_water_temperature
+            name: Leaving water
+          - entity: sensor.daikin_altherma_desired_leaving_water_temperature
+            name: Leaving water target
+          - entity: sensor.outdoor_temperature
+            name: Outside (met.no)
+          - entity: sensor.daikin_altherma_outdoor_temperature
+            name: Outdoor unit sensor
+
       - type: history-graph
         title: DHW tank vs setpoint (24h)
         hours_to_show: 24
         entities:
           - sensor.daikin_altherma_tank_temperature
           - sensor.daikin_altherma_desired_tank_temperature
+
+      # Daily totals. Onecta reports whole kWh only, so a single day is
+      # coarse; the shape over weeks is what this is for. Statistics start on
+      # 2026-12-14, when these sensors were first declared.
+      - type: statistics-graph
+        title: Energy per day (kWh)
+        chart_type: bar
+        period: day
+        days_to_show: 30
+        stat_types:
+          - change
+        entities:
+          - entity: sensor.daikin_altherma_heating_energy_today
+            name: Space heating
+          - entity: sensor.daikin_altherma_hot_water_energy_today
+            name: Hot water
