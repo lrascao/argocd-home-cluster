@@ -156,6 +156,16 @@ home-assistant:
     # dashboard was an hour stale before a restart finally blanked it. The
     # publisher's interval is 120s, so 900 is ~7 missed updates -- late enough
     # not to flap, early enough to notice the same morning.
+    #
+    # 2026-12-14: Node-RED is no longer in the path. daikin-controller 0.2.0
+    # publishes daikin/altherma/state itself, retained, once per Onecta fetch
+    # (450s), with the same six keys plus everything else it reads (the
+    # appended Daikin entries at the end of mqtt.sensor, and mqtt.binary_sensor).
+    # The old path republished the last Prometheus gauge value every 120s, so
+    # expire_after only ever noticed Node-RED or the pod dying, never a failed
+    # fetch. Now a stale reading is a stale reading: 1800 is four missed
+    # fetches. daikin/altherma/status is the controller's online/offline (its
+    # MQTT will), so a dead controller shows unavailable at once.
     templateConfig: |-
       # Loads default set of integrations. Do not remove.
       default_config:
@@ -305,12 +315,13 @@ home-assistant:
         sensor:
           - name: "Outdoor temperature"
             unique_id: daikin_altherma_outdoor
-            state_topic: "daikin/sensor/state"
+            state_topic: "daikin/altherma/state"
             value_template: "{{ `{{ value_json.outdoor }}` }}"
             device_class: temperature
             state_class: measurement
             unit_of_measurement: "°C"
-            expire_after: 900
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
             device:
               identifiers:
                 - daikin_altherma
@@ -318,12 +329,13 @@ home-assistant:
               manufacturer: "Daikin"
           - name: "Room temperature"
             unique_id: daikin_altherma_room
-            state_topic: "daikin/sensor/state"
+            state_topic: "daikin/altherma/state"
             value_template: "{{ `{{ value_json.room }}` }}"
             device_class: temperature
             state_class: measurement
             unit_of_measurement: "°C"
-            expire_after: 900
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
             device:
               identifiers:
                 - daikin_altherma
@@ -331,12 +343,13 @@ home-assistant:
               manufacturer: "Daikin"
           - name: "Leaving water temperature"
             unique_id: daikin_altherma_leaving_water
-            state_topic: "daikin/sensor/state"
+            state_topic: "daikin/altherma/state"
             value_template: "{{ `{{ value_json.leaving_water }}` }}"
             device_class: temperature
             state_class: measurement
             unit_of_measurement: "°C"
-            expire_after: 900
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
             device:
               identifiers:
                 - daikin_altherma
@@ -344,12 +357,13 @@ home-assistant:
               manufacturer: "Daikin"
           - name: "Tank temperature"
             unique_id: daikin_altherma_tank
-            state_topic: "daikin/sensor/state"
+            state_topic: "daikin/altherma/state"
             value_template: "{{ `{{ value_json.tank }}` }}"
             device_class: temperature
             state_class: measurement
             unit_of_measurement: "°C"
-            expire_after: 900
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
             device:
               identifiers:
                 - daikin_altherma
@@ -357,12 +371,13 @@ home-assistant:
               manufacturer: "Daikin"
           - name: "Desired tank temperature"
             unique_id: daikin_altherma_desired_tank
-            state_topic: "daikin/sensor/state"
+            state_topic: "daikin/altherma/state"
             value_template: "{{ `{{ value_json.desired_tank }}` }}"
             device_class: temperature
             state_class: measurement
             unit_of_measurement: "°C"
-            expire_after: 900
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
             device:
               identifiers:
                 - daikin_altherma
@@ -370,12 +385,13 @@ home-assistant:
               manufacturer: "Daikin"
           - name: "Desired room temperature"
             unique_id: daikin_altherma_desired_room
-            state_topic: "daikin/sensor/state"
+            state_topic: "daikin/altherma/state"
             value_template: "{{ `{{ value_json.desired_room }}` }}"
             device_class: temperature
             state_class: measurement
             unit_of_measurement: "°C"
-            expire_after: 900
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
             device:
               identifiers:
                 - daikin_altherma
@@ -577,6 +593,256 @@ home-assistant:
                 - internet_speedtest
               name: "Internet connection"
               manufacturer: "Ookla"
+
+          # Daikin Altherma, beyond the six at the top of this list: the rest of
+          # what daikin-controller (0.2.0+) reads from the same Onecta response,
+          # at no extra API cost. Appended here and not next to the six because
+          # the chart's init script merges mqtt.sensor into the PVC copy BY
+          # INDEX: an entry inserted mid-list takes over the fields of whatever
+          # held that slot before.
+          #
+          # control_mode is the one to read first: roomTemperature means the
+          # wired controller in the hall decides, leavingWaterTemperature that
+          # the water target alone does. setpoint_mode weatherDependent means
+          # that target follows the outdoor curve plus leaving_water_offset.
+          #
+          # A key Daikin left out arrives as JSON null, which renders as "None"
+          # and shows as unknown. The energy sensors are today's running total,
+          # resetting at the unit's midnight, which total_increasing reads as a
+          # new cycle.
+          - name: "Control mode"
+            unique_id: daikin_altherma_control_mode
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.control_mode }}` }}"
+            icon: mdi:thermostat
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Setpoint mode"
+            unique_id: daikin_altherma_setpoint_mode
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.setpoint_mode }}` }}"
+            icon: mdi:chart-bell-curve
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Operation mode"
+            unique_id: daikin_altherma_operation_mode
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.operation_mode }}` }}"
+            icon: mdi:sun-snowflake-variant
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Leaving water offset"
+            unique_id: daikin_altherma_leaving_water_offset
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.leaving_water_offset }}` }}"
+            state_class: measurement
+            unit_of_measurement: "°C"
+            icon: mdi:plus-minus-variant
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Desired leaving water temperature"
+            unique_id: daikin_altherma_desired_leaving_water
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.desired_leaving_water }}` }}"
+            device_class: temperature
+            state_class: measurement
+            unit_of_measurement: "°C"
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Heating energy today"
+            unique_id: daikin_altherma_heating_energy_today
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.heating_kwh_today }}` }}"
+            device_class: energy
+            state_class: total_increasing
+            unit_of_measurement: "kWh"
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Hot water energy today"
+            unique_id: daikin_altherma_dhw_energy_today
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.dhw_kwh_today }}` }}"
+            device_class: energy
+            state_class: total_increasing
+            unit_of_measurement: "kWh"
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Error code"
+            unique_id: daikin_altherma_error_code
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.error_codes or 'none' }}` }}"
+            icon: mdi:alert-circle-outline
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "API requests left today"
+            unique_id: daikin_altherma_api_requests_left
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.api_requests_left_today }}` }}"
+            state_class: measurement
+            entity_category: diagnostic
+            icon: mdi:api
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Last report from unit"
+            unique_id: daikin_altherma_unit_updated_at
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.unit_updated_at }}` }}"
+            device_class: timestamp
+            entity_category: diagnostic
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+        binary_sensor:
+          # Booleans from daikin/altherma/state; a JSON true renders as "True".
+          - name: "Space heating"
+            unique_id: daikin_altherma_space_heating
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.heating_on }}` }}"
+            payload_on: "True"
+            payload_off: "False"
+            icon: mdi:radiator
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Hot water"
+            unique_id: daikin_altherma_hot_water
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.dhw_on }}` }}"
+            payload_on: "True"
+            payload_off: "False"
+            icon: mdi:water-boiler
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Hot water powerful mode"
+            unique_id: daikin_altherma_hot_water_powerful
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.dhw_powerful }}` }}"
+            payload_on: "True"
+            payload_off: "False"
+            icon: mdi:rocket-launch-outline
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Holiday mode"
+            unique_id: daikin_altherma_holiday
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.holiday }}` }}"
+            payload_on: "True"
+            payload_off: "False"
+            icon: mdi:bag-suitcase-outline
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Fault"
+            unique_id: daikin_altherma_fault
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.fault }}` }}"
+            payload_on: "True"
+            payload_off: "False"
+            device_class: problem
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Warning"
+            unique_id: daikin_altherma_warning
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.warning }}` }}"
+            payload_on: "True"
+            payload_off: "False"
+            device_class: problem
+            icon: mdi:alert-outline
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
+          - name: "Cloud connection"
+            unique_id: daikin_altherma_cloud_connection
+            state_topic: "daikin/altherma/state"
+            value_template: "{{ `{{ value_json.cloud_connected }}` }}"
+            payload_on: "True"
+            payload_off: "False"
+            device_class: connectivity
+            entity_category: diagnostic
+            availability_topic: "daikin/altherma/status"
+            expire_after: 1800
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
 
       # Moved here from a UI template helper, which is why there is a unique_id
       # and why the entity registry already knows this name. History follows the
