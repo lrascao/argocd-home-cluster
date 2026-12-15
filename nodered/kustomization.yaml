@@ -1,0 +1,50 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Its presence switches the Argo app from directory mode to kustomize. That is
+# load-bearing: in directory mode Argo would try to read flows/*.json and
+# palette/*.json as manifests. See README.md.
+namespace: nodered
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - configmap.yaml
+  - sealed-secret.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - httpproxy.yaml
+# Generated ConfigMaps get a content-hash suffix, so any change to the flows,
+# the palette or the seed script rolls the pod, and gitops-seed applies it.
+generatorOptions:
+  annotations:
+    # A client-side apply keeps the whole object in a last-applied annotation,
+    # capped at 256 KiB. package-lock.json alone is over it, and the flows
+    # (~170 KiB now) will get there.
+    argocd.argoproj.io/sync-options: ServerSideApply=true
+configMapGenerator:
+  - name: nodered-gitops
+    files:
+      - gitops/seed.js
+  - name: nodered-palette
+    files:
+      - palette/package.json
+      - palette/package-lock.json
+  # BEGIN nodered-flows (bin/nr pull rewrites this block)
+  - name: nodered-flows
+    files:
+      - flows/00-config.json
+      - flows/01-daikin.json
+      - flows/02-garden.json
+      - flows/03-car-gate.json
+      - flows/04-courtyard.json
+      - flows/05-front-door-eufy.json
+      - flows/06-front-gate.json
+      - flows/07-hall-keypad.json
+      - flows/08-recirculation.json
+      - flows/09-boiler.json
+      - flows/10-evcs-load-management.json
+      - flows/11-vmc.json
+      - flows/12-last-will-and-testament.json
+      - flows/13-alexa-initializer.json
+      - flows/14-workbench.json
+  # END nodered-flows

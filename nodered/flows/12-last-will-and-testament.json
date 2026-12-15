@@ -1,0 +1,204 @@
+[
+    {
+        "id": "6ebeed30.54a0a4",
+        "type": "tab",
+        "label": "Last Will and Testament",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "fe721759.0aa878",
+        "type": "mqtt in",
+        "z": "6ebeed30.54a0a4",
+        "name": "last will message",
+        "topic": "$reserver/lwt",
+        "qos": "2",
+        "broker": "91c98ebe.dba36",
+        "inputs": 0,
+        "x": 100,
+        "y": 40,
+        "wires": [
+            [
+                "73d4df43.74a26",
+                "d53db9a7.43b8c8"
+            ]
+        ]
+    },
+    {
+        "id": "73d4df43.74a26",
+        "type": "debug",
+        "z": "6ebeed30.54a0a4",
+        "name": "",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 150,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "4d5cb621.f5b5b8",
+        "type": "pushover api",
+        "z": "6ebeed30.54a0a4",
+        "keys": "625b54bf.431d5c",
+        "title": "A home device is unresponsive",
+        "name": "push to Luis",
+        "x": 190,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "3b89fa76.ded5a6",
+        "type": "change",
+        "z": "6ebeed30.54a0a4",
+        "name": "create push message",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "Sup",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 140,
+        "wires": [
+            [
+                "103b306d0fe72b0b",
+                "b2c6e754c815e34f"
+            ]
+        ]
+    },
+    {
+        "id": "d53db9a7.43b8c8",
+        "type": "json",
+        "z": "6ebeed30.54a0a4",
+        "name": "to json",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 130,
+        "y": 120,
+        "wires": [
+            [
+                "4d5cb621.f5b5b8",
+                "1a78be02.7f30e2"
+            ]
+        ]
+    },
+    {
+        "id": "1a78be02.7f30e2",
+        "type": "template",
+        "z": "6ebeed30.54a0a4",
+        "name": "build failed device message",
+        "field": "payload",
+        "fieldType": "msg",
+        "format": "json",
+        "syntax": "mustache",
+        "template": "{\n    \"chatId\": {{env.TELEGRAM_CHAT_ID}},\n    \"type\": \"message\",\n    \"content\": \"A home device has failed\"\n}\n",
+        "output": "json",
+        "x": 240,
+        "y": 240,
+        "wires": [
+            [
+                "504478b5.7b1528"
+            ]
+        ]
+    },
+    {
+        "id": "504478b5.7b1528",
+        "type": "telegram sender",
+        "z": "6ebeed30.54a0a4",
+        "name": "send to home bot",
+        "bot": "df4b613e.56659",
+        "outputs": 1,
+        "x": 210,
+        "y": 280,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "46007e1ed32778a8",
+        "type": "telegram sender",
+        "z": "6ebeed30.54a0a4",
+        "name": "send to home bot",
+        "bot": "df4b613e.56659",
+        "haserroroutput": false,
+        "outputs": 1,
+        "x": 830,
+        "y": 360,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "103b306d0fe72b0b",
+        "type": "pushover api",
+        "z": "6ebeed30.54a0a4",
+        "keys": "625b54bf.431d5c",
+        "title": "A home device is unresponsive",
+        "name": "push to Luis",
+        "x": 730,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "91477736fe8f03a8",
+        "type": "inject",
+        "z": "6ebeed30.54a0a4",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 500,
+        "y": 60,
+        "wires": [
+            [
+                "3b89fa76.ded5a6"
+            ]
+        ]
+    },
+    {
+        "id": "b2c6e754c815e34f",
+        "type": "template",
+        "z": "6ebeed30.54a0a4",
+        "name": "build failed device message",
+        "field": "payload",
+        "fieldType": "msg",
+        "format": "json",
+        "syntax": "mustache",
+        "template": "{\n    \"chatId\": {{env.TELEGRAM_CHAT_ID}},\n    \"type\": \"message\",\n    \"content\": \"sup\"\n}\n",
+        "output": "json",
+        "x": 540,
+        "y": 360,
+        "wires": [
+            [
+                "46007e1ed32778a8"
+            ]
+        ]
+    }
+]

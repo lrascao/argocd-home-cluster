@@ -1,0 +1,374 @@
+[
+    {
+        "id": "d21bd9a9.a38418",
+        "type": "tab",
+        "label": "Hall Keypad",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "63037c70.e2a864",
+        "type": "switch",
+        "z": "d21bd9a9.a38418",
+        "name": "what was requested?",
+        "property": "payload.state.reported.code",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "HALL_KEYPAD_UNLOCK_FRONT_GATE_1",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "HALL_KEYPAD_UNLOCK_FRONT_GATE_2",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "HALL_KEYPAD_SPARE_1",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "HALL_KEYPAD_SPARE_2",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "HALL_KEYPAD_CAR_GATE_OPEN",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "HALL_KEYPAD_CAR_GATE_AJAR",
+                "vt": "env"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 6,
+        "x": 140,
+        "y": 240,
+        "wires": [
+            [
+                "488db634.0760d8",
+                "f5eec9fa.5a8fa8"
+            ],
+            [
+                "488db634.0760d8",
+                "46b56c6d.dd1b94"
+            ],
+            [],
+            [],
+            [
+                "a676baa4.c9cc88"
+            ],
+            [
+                "8c86c07e.5aaee"
+            ]
+        ]
+    },
+    {
+        "id": "c6a335b.848b5c8",
+        "type": "json",
+        "z": "d21bd9a9.a38418",
+        "name": "to json",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 130,
+        "y": 60,
+        "wires": [
+            [
+                "63037c70.e2a864",
+                "c1d317eef0a2f521"
+            ]
+        ]
+    },
+    {
+        "id": "4b3b9af.62f3564",
+        "type": "mqtt in",
+        "z": "d21bd9a9.a38418",
+        "name": "message from hall keypad",
+        "topic": "$aws/things/Hall_keypad_1/shadow/update/accepted",
+        "qos": "2",
+        "broker": "91c98ebe.dba36",
+        "inputs": 0,
+        "x": 110,
+        "y": 20,
+        "wires": [
+            [
+                "c6a335b.848b5c8"
+            ]
+        ]
+    },
+    {
+        "id": "79f68d3b.e38c14",
+        "type": "mqtt out",
+        "z": "d21bd9a9.a38418",
+        "name": "publish message to hall keypad status lights",
+        "topic": "$aws/things/Hall_keypad_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 850,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "f5eec9fa.5a8fa8",
+        "type": "change",
+        "z": "d21bd9a9.a38418",
+        "name": "create command to unlock front gate",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"unlock\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 830,
+        "y": 40,
+        "wires": [
+            [
+                "46b56c6d.dd1b94"
+            ]
+        ]
+    },
+    {
+        "id": "46b56c6d.dd1b94",
+        "type": "mqtt out",
+        "z": "d21bd9a9.a38418",
+        "name": "publish message to front gate lock",
+        "topic": "$aws/things/Front_Gate_lock/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 880,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "722e9524.6ec53c",
+        "type": "comment",
+        "z": "d21bd9a9.a38418",
+        "name": "unlock front gate: HALL_KEYPAD_UNLOCK_FRONT_GATE_1 / _2",
+        "info": "",
+        "x": 610,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "488db634.0760d8",
+        "type": "change",
+        "z": "d21bd9a9.a38418",
+        "name": "create command to set green light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"green\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 740,
+        "y": 320,
+        "wires": [
+            [
+                "79f68d3b.e38c14",
+                "aa5cebd9.1bf908"
+            ]
+        ]
+    },
+    {
+        "id": "aa5cebd9.1bf908",
+        "type": "delay",
+        "z": "d21bd9a9.a38418",
+        "name": "",
+        "pauseType": "delay",
+        "timeout": "10",
+        "timeoutUnits": "seconds",
+        "rate": "1",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "outputs": 1,
+        "x": 700,
+        "y": 400,
+        "wires": [
+            [
+                "c530cb5d.6a7458"
+            ]
+        ]
+    },
+    {
+        "id": "c530cb5d.6a7458",
+        "type": "change",
+        "z": "d21bd9a9.a38418",
+        "name": "create command to reset lights",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"reset\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 770,
+        "y": 440,
+        "wires": [
+            [
+                "2204c70.a90e03a"
+            ]
+        ]
+    },
+    {
+        "id": "617ec04b.9261f",
+        "type": "comment",
+        "z": "d21bd9a9.a38418",
+        "name": "set green on hall keypad and reset after 5s",
+        "info": "",
+        "x": 420,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "a676baa4.c9cc88",
+        "type": "change",
+        "z": "d21bd9a9.a38418",
+        "name": "create command to open car gate",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"gate\":\"open\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 820,
+        "y": 160,
+        "wires": [
+            [
+                "3ba669ba.b39e76"
+            ]
+        ]
+    },
+    {
+        "id": "3ba669ba.b39e76",
+        "type": "mqtt out",
+        "z": "d21bd9a9.a38418",
+        "name": "publish message to open car gate",
+        "topic": "$aws/things/Car_gate_1/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 880,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "c7c52966.0216b8",
+        "type": "comment",
+        "z": "d21bd9a9.a38418",
+        "name": "car gate open: HALL_KEYPAD_CAR_GATE_OPEN",
+        "info": "",
+        "x": 610,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "8c86c07e.5aaee",
+        "type": "change",
+        "z": "d21bd9a9.a38418",
+        "name": "create command to ajar car gate",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"gate\":\"ajar\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 820,
+        "y": 200,
+        "wires": [
+            [
+                "3ba669ba.b39e76"
+            ]
+        ]
+    },
+    {
+        "id": "2774ba46.214846",
+        "type": "comment",
+        "z": "d21bd9a9.a38418",
+        "name": "car gate ajar: HALL_KEYPAD_CAR_GATE_AJAR",
+        "info": "",
+        "x": 610,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "2204c70.a90e03a",
+        "type": "mqtt out",
+        "z": "d21bd9a9.a38418",
+        "name": "publish message to hall keypad status lights",
+        "topic": "$aws/things/Hall_keypad_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 850,
+        "y": 480,
+        "wires": []
+    },
+    {
+        "id": "c1d317eef0a2f521",
+        "type": "debug",
+        "z": "d21bd9a9.a38418",
+        "name": "debug 1",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 140,
+        "y": 100,
+        "wires": []
+    }
+]

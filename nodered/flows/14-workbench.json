@@ -1,0 +1,501 @@
+[
+    {
+        "id": "ad6eb30a.7768",
+        "type": "tab",
+        "label": "Workbench",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "3c5e1b5c.b734c4",
+        "type": "AWS IotData",
+        "z": "ad6eb30a.7768",
+        "aws": "f2140abb.49bb48",
+        "operation": "GetThingShadow",
+        "thingName": "House_Presence",
+        "topic": "",
+        "payload": "",
+        "endPoint": "a2q2zbcwqz2k54-ats.iot.eu-west-1.amazonaws.com",
+        "name": "get shadow",
+        "x": 290,
+        "y": 120,
+        "wires": [
+            [
+                "4bca2051.405ba"
+            ],
+            []
+        ]
+    },
+    {
+        "id": "797a6443.d3b90c",
+        "type": "inject",
+        "z": "ad6eb30a.7768",
+        "name": "",
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 100,
+        "y": 120,
+        "wires": [
+            [
+                "3c5e1b5c.b734c4"
+            ]
+        ]
+    },
+    {
+        "id": "8cf7c97d.36bb98",
+        "type": "debug",
+        "z": "ad6eb30a.7768",
+        "name": "",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 770,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "4bca2051.405ba",
+        "type": "change",
+        "z": "ad6eb30a.7768",
+        "name": "fix payload",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "payload.payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 470,
+        "y": 120,
+        "wires": [
+            [
+                "e8d90dc.d6bf9f"
+            ]
+        ]
+    },
+    {
+        "id": "e8d90dc.d6bf9f",
+        "type": "json",
+        "z": "ad6eb30a.7768",
+        "name": "",
+        "property": "payload",
+        "action": "",
+        "pretty": false,
+        "x": 650,
+        "y": 120,
+        "wires": [
+            [
+                "8cf7c97d.36bb98"
+            ]
+        ]
+    },
+    {
+        "id": "9f0a6a15da5fe839",
+        "type": "change",
+        "z": "ad6eb30a.7768",
+        "name": "create command to set green light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"green\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 480,
+        "y": 460,
+        "wires": [
+            [
+                "e5845b2564c65379"
+            ]
+        ]
+    },
+    {
+        "id": "4bc5b69d56d2ca31",
+        "type": "inject",
+        "z": "ad6eb30a.7768",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 200,
+        "y": 460,
+        "wires": [
+            [
+                "9f0a6a15da5fe839"
+            ]
+        ]
+    },
+    {
+        "id": "e5845b2564c65379",
+        "type": "mqtt out",
+        "z": "ad6eb30a.7768",
+        "name": "publish message to front gate keypad status lights",
+        "topic": "$aws/things/Front_Gate_keypad_1_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 910,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "957a6bcfbeed344c",
+        "type": "change",
+        "z": "ad6eb30a.7768",
+        "name": "create command to set red light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"red\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 470,
+        "y": 540,
+        "wires": [
+            [
+                "b87b7c5099e0e718"
+            ]
+        ]
+    },
+    {
+        "id": "98ad90cb6599f9ae",
+        "type": "inject",
+        "z": "ad6eb30a.7768",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 200,
+        "y": 540,
+        "wires": [
+            [
+                "957a6bcfbeed344c"
+            ]
+        ]
+    },
+    {
+        "id": "b87b7c5099e0e718",
+        "type": "mqtt out",
+        "z": "ad6eb30a.7768",
+        "name": "publish message to front gate keypad status lights",
+        "topic": "$aws/things/Front_Gate_keypad_1_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 910,
+        "y": 540,
+        "wires": []
+    },
+    {
+        "id": "e952881b92706668",
+        "type": "change",
+        "z": "ad6eb30a.7768",
+        "name": "create command to set yellow light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"yellow\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 480,
+        "y": 620,
+        "wires": [
+            [
+                "308b3761bc9beb90"
+            ]
+        ]
+    },
+    {
+        "id": "664bc3d6c74506b5",
+        "type": "inject",
+        "z": "ad6eb30a.7768",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 200,
+        "y": 620,
+        "wires": [
+            [
+                "e952881b92706668"
+            ]
+        ]
+    },
+    {
+        "id": "308b3761bc9beb90",
+        "type": "mqtt out",
+        "z": "ad6eb30a.7768",
+        "name": "publish message to front gate keypad status lights",
+        "topic": "$aws/things/Front_Gate_keypad_1_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 910,
+        "y": 620,
+        "wires": []
+    },
+    {
+        "id": "18bc18a70760ff55",
+        "type": "change",
+        "z": "ad6eb30a.7768",
+        "name": "create command to reset",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"reset\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 450,
+        "y": 700,
+        "wires": [
+            [
+                "77721602c00272ee"
+            ]
+        ]
+    },
+    {
+        "id": "b58ede7dabb7e118",
+        "type": "inject",
+        "z": "ad6eb30a.7768",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 200,
+        "y": 700,
+        "wires": [
+            [
+                "18bc18a70760ff55"
+            ]
+        ]
+    },
+    {
+        "id": "77721602c00272ee",
+        "type": "mqtt out",
+        "z": "ad6eb30a.7768",
+        "name": "publish message to front gate keypad status lights",
+        "topic": "$aws/things/Front_Gate_keypad_1_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 910,
+        "y": 700,
+        "wires": []
+    },
+    {
+        "id": "dfbd8a1966e8162f",
+        "type": "vrm-api",
+        "z": "ad6eb30a.7768",
+        "vrm": "940a29bf02ae4cad",
+        "name": "DESS prices",
+        "api_type": "installations",
+        "idUser": "",
+        "usersQuery": "me",
+        "idSite": "251986",
+        "installations": "stats",
+        "attribute": "dynamic_ess",
+        "stats_interval": "hours",
+        "show_instance": false,
+        "stats_start": "bod",
+        "stats_end": "0",
+        "use_utc": false,
+        "gps_start": "",
+        "gps_end": "",
+        "widgets": "",
+        "instance": "",
+        "store_in_global_context": false,
+        "verbose": false,
+        "transform_price_schedule": false,
+        "outputs": 1,
+        "x": 1410,
+        "y": 280,
+        "wires": [
+            [
+                "58363cfec11b1ae9"
+            ]
+        ]
+    },
+    {
+        "id": "2dda2ab748707886",
+        "type": "inject",
+        "z": "ad6eb30a.7768",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1180,
+        "y": 280,
+        "wires": [
+            [
+                "dfbd8a1966e8162f"
+            ]
+        ]
+    },
+    {
+        "id": "6b8d46980179352c",
+        "type": "debug",
+        "z": "ad6eb30a.7768",
+        "name": "debug 8",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1840,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "58363cfec11b1ae9",
+        "type": "function",
+        "z": "ad6eb30a.7768",
+        "name": "lowest?",
+        "func": "// ====== CONFIGURATION ======\nconst PERCENTAGE_BUFFER = 10; // Allow prices within 10% of the lowest price\n// ===========================\n\nif (!msg.payload || !msg.payload.records || !msg.payload.records.deGb) {\n    node.error(\"CRITICAL: The VRM payload structure is missing records.deGb!\");\n    node.status({fill:\"red\", shape:\"ring\", text:\"Structure Error\"});\n    return null;\n}\n\nconst buyPrices = msg.payload.records.deGb; // Array of [timestamp_ms, price]\nconst nowMs = Date.now(); \n\nlet currentPrice = null;\nlet lowestPrice = Infinity;\n\n// 1. Scan the schedule array to find current price and absolute lowest price\nbuyPrices.forEach((block) => {\n    const slotStartMs = block[0];\n    const price = block[1];\n    const slotEndMs = slotStartMs + 3600000; // 1 hour steps\n\n    if (nowMs >= slotStartMs && nowMs < slotEndMs) {\n        currentPrice = price;\n    }\n    if (price < lowestPrice) {\n        lowestPrice = price;\n    }\n});\n\n// Safety fallback\nif (currentPrice === null && buyPrices.length > 0) {\n    currentPrice = buyPrices[0][1];\n}\n\n// 2. Calculate the maximum qualifying price threshold\n// Formula handles negative pricing safely by applying the percentage to the absolute delta\nconst targetThreshold = lowestPrice + (Math.abs(lowestPrice) * (PERCENTAGE_BUFFER / 100));\n\n// 3. Evaluate if current price qualifies\nconst isLowEnough = (currentPrice <= targetThreshold + 0.001);\n\n// 4. Outputs\nconst msg1 = { payload: currentPrice };\nconst msg2 = { payload: isLowEnough };\n\n// Update visual status text under the node\nnode.status({\n    fill: isLowEnough ? \"green\" : \"blue\", \n    shape: \"dot\", \n    text: \"Now: \" + currentPrice.toFixed(3) + \" | Threshold: \" + targetThreshold.toFixed(3) + \" | Trigger: \" + isLowEnough\n});\n\nreturn [msg1, msg2];\n",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1620,
+        "y": 280,
+        "wires": [
+            [
+                "6b8d46980179352c"
+            ],
+            [
+                "9ffc82fb9a233671"
+            ]
+        ]
+    },
+    {
+        "id": "9ffc82fb9a233671",
+        "type": "debug",
+        "z": "ad6eb30a.7768",
+        "name": "debug 9",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1840,
+        "y": 320,
+        "wires": []
+    }
+]

@@ -1,0 +1,282 @@
+[
+    {
+        "id": "6a7ce12e.c505f",
+        "type": "tab",
+        "label": "Garden",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "65067966.7ee798",
+        "type": "http request",
+        "z": "6a7ce12e.c505f",
+        "name": "",
+        "method": "GET",
+        "ret": "txt",
+        "url": "http://api.ipma.pt/open-data/forecast/meteorology/cities/daily/1110600.json",
+        "tls": "",
+        "x": 570,
+        "y": 140,
+        "wires": [
+            [
+                "8812bb2d.5435e8"
+            ]
+        ]
+    },
+    {
+        "id": "8812bb2d.5435e8",
+        "type": "json",
+        "z": "6a7ce12e.c505f",
+        "name": "to json",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 750,
+        "y": 140,
+        "wires": [
+            [
+                "5510aa57.026054"
+            ]
+        ]
+    },
+    {
+        "id": "5510aa57.026054",
+        "type": "change",
+        "z": "6a7ce12e.c505f",
+        "name": "Extract today/tomorrow rain probabilities",
+        "rules": [
+            {
+                "t": "set",
+                "p": "rain_probability_today",
+                "pt": "msg",
+                "to": "$number(payload.data[0].precipitaProb)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "rain_probability_tomorrow",
+                "pt": "msg",
+                "to": "$number(payload.data[1].precipitaProb)",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 400,
+        "y": 200,
+        "wires": [
+            [
+                "da6596da.369db8"
+            ]
+        ]
+    },
+    {
+        "id": "da6596da.369db8",
+        "type": "function",
+        "z": "6a7ce12e.c505f",
+        "name": "should we water the garden?",
+        "func": "// we should always water the garden unless\n// there is a high probability of raining today or tomorrow\nshould_water = true;\nif (msg.rain_probability_today >= 80 ||\n    msg.rain_probability_tomorrow >= 80) {\n    \n    should_water = false;\n}\n    \nmsg.payload.should_water = should_water;\nmsg.payload.rain_probability_today = msg.rain_probability_today;\nmsg.payload.rain_probability_tomorrow = msg.rain_probability_tomorrow;\nreturn msg;\n",
+        "outputs": 1,
+        "noerr": 0,
+        "x": 760,
+        "y": 200,
+        "wires": [
+            [
+                "f8712692.aa1328"
+            ]
+        ]
+    },
+    {
+        "id": "f8712692.aa1328",
+        "type": "switch",
+        "z": "6a7ce12e.c505f",
+        "name": "",
+        "property": "payload.should_water",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "false"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 2,
+        "x": 330,
+        "y": 260,
+        "wires": [
+            [
+                "a8c622f1.a1a94",
+                "f8ffad3d.13bf"
+            ],
+            [
+                "64669a5e.4ad124"
+            ]
+        ]
+    },
+    {
+        "id": "f492adcf.bdc",
+        "type": "mqtt out",
+        "z": "6a7ce12e.c505f",
+        "name": "publish the command to the valve thing",
+        "topic": "$aws/things/Garden_water_valve_1/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 900,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "a8c622f1.a1a94",
+        "type": "change",
+        "z": "6a7ce12e.c505f",
+        "name": "create command to open water valve for 10 minutes",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"valve\":\"open\",\"seconds\":600}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 660,
+        "y": 260,
+        "wires": [
+            [
+                "f492adcf.bdc"
+            ]
+        ]
+    },
+    {
+        "id": "b530b730.7d8fa8",
+        "type": "telegram sender",
+        "z": "6a7ce12e.c505f",
+        "name": "send to telegram",
+        "bot": "df4b613e.56659",
+        "haserroroutput": false,
+        "outputs": 1,
+        "x": 630,
+        "y": 360,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "64669a5e.4ad124",
+        "type": "function",
+        "z": "6a7ce12e.c505f",
+        "name": "build cancel message",
+        "func": "let rain_probability_today = msg.payload.rain_probability_today\nlet rain_probability_tomorrow = msg.payload.rain_probability_tomorrow\n\nmsg.payload = {}\nmsg.payload.chatId = Number(env.get(\"TELEGRAM_CHAT_ID\"))\nmsg.payload.type = 'message'\nmsg.payload.content = \n    'Watering has been canceled for today, ' +\n    ' today\\'s rain probability: ' +\n        rain_probability_today +\n    ', ' +\n    ' tomorrows\\'s rain probability: ' +\n        rain_probability_tomorrow\n    '\\n'\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 360,
+        "y": 400,
+        "wires": [
+            [
+                "b530b730.7d8fa8"
+            ]
+        ]
+    },
+    {
+        "id": "f8ffad3d.13bf",
+        "type": "function",
+        "z": "6a7ce12e.c505f",
+        "name": "build watering message",
+        "func": "msg.payload = {}\nmsg.payload.chatId = Number(env.get(\"TELEGRAM_CHAT_ID\"))\nmsg.payload.type = 'message'\nmsg.payload.content = \n    'Now watering the garden\\n'\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 370,
+        "y": 340,
+        "wires": [
+            [
+                "b530b730.7d8fa8"
+            ]
+        ]
+    },
+    {
+        "id": "a5cbccb34dc83f1f",
+        "type": "cronplus",
+        "z": "6a7ce12e.c505f",
+        "name": "Every day at 20h",
+        "outputField": "payload",
+        "timeZone": "Europe/Lisbon",
+        "storeName": "",
+        "commandResponseMsgOutput": "output1",
+        "defaultLocation": "",
+        "defaultLocationType": "default",
+        "outputs": 1,
+        "options": [
+            {
+                "name": "schedule1",
+                "topic": "topic1",
+                "payloadType": "default",
+                "payload": "",
+                "expressionType": "cron",
+                "expression": "0 0 20 * * *",
+                "location": "",
+                "offset": "0",
+                "solarType": "all",
+                "solarEvents": "sunrise,sunset"
+            }
+        ],
+        "x": 250,
+        "y": 40,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "63b5fc0794183462",
+        "type": "cronplus",
+        "z": "6a7ce12e.c505f",
+        "name": "Odd days at 20h",
+        "outputField": "payload",
+        "timeZone": "Europe/Lisbon",
+        "storeName": "",
+        "commandResponseMsgOutput": "output1",
+        "defaultLocation": "",
+        "defaultLocationType": "default",
+        "outputs": 1,
+        "options": [
+            {
+                "name": "schedule1",
+                "topic": "topic1",
+                "payloadType": "default",
+                "payload": "",
+                "expressionType": "cron",
+                "expression": "0 0 20 */2 * *",
+                "location": "",
+                "offset": "0",
+                "solarType": "all",
+                "solarEvents": "sunrise,sunset"
+            }
+        ],
+        "x": 250,
+        "y": 100,
+        "wires": [
+            [
+                "65067966.7ee798"
+            ]
+        ]
+    }
+]

@@ -1,0 +1,195 @@
+[
+    {
+        "id": "a3fb5c53.85d58",
+        "type": "tab",
+        "label": "Courtyard",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "2be31290.2b78ce",
+        "type": "comment",
+        "z": "a3fb5c53.85d58",
+        "name": "request car gate to open on RF command",
+        "info": "",
+        "x": 200,
+        "y": 20,
+        "wires": []
+    },
+    {
+        "id": "7b1ed1ae.b9529",
+        "type": "mqtt in",
+        "z": "a3fb5c53.85d58",
+        "name": "message from courtyard RF sensor",
+        "topic": "$aws/things/Courtyard_rf_sensor_1/shadow/update/accepted",
+        "qos": "2",
+        "broker": "91c98ebe.dba36",
+        "inputs": 0,
+        "x": 160,
+        "y": 80,
+        "wires": [
+            [
+                "31a64ae2.cd7596"
+            ]
+        ]
+    },
+    {
+        "id": "31a64ae2.cd7596",
+        "type": "json",
+        "z": "a3fb5c53.85d58",
+        "name": "to json",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 410,
+        "y": 80,
+        "wires": [
+            [
+                "b65bc5fa.109bf8",
+                "f48402ec.6e3c4"
+            ]
+        ]
+    },
+    {
+        "id": "b65bc5fa.109bf8",
+        "type": "switch",
+        "z": "a3fb5c53.85d58",
+        "name": "is it a request to open car gate?",
+        "property": "payload.state.reported.code",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "COURTYARD_RF_CAR_GATE_OPEN_1",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "COURTYARD_RF_CAR_GATE_OPEN_2",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "COURTYARD_RF_CAR_GATE_AJAR",
+                "vt": "env"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 3,
+        "x": 170,
+        "y": 160,
+        "wires": [
+            [
+                "f043efe4.540ab"
+            ],
+            [
+                "f043efe4.540ab"
+            ],
+            [
+                "34cfeb6c.d133a4"
+            ]
+        ]
+    },
+    {
+        "id": "98ab45f4.450b78",
+        "type": "mqtt out",
+        "z": "a3fb5c53.85d58",
+        "name": "publish message to car gate",
+        "topic": "$aws/things/Car_gate_1/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 180,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "f043efe4.540ab",
+        "type": "change",
+        "z": "a3fb5c53.85d58",
+        "name": "create command to open car gate",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"gate\":\"open\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 600,
+        "y": 160,
+        "wires": [
+            [
+                "98ab45f4.450b78"
+            ]
+        ]
+    },
+    {
+        "id": "34cfeb6c.d133a4",
+        "type": "change",
+        "z": "a3fb5c53.85d58",
+        "name": "create command to ajar car gate",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"gate\":\"ajar\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 590,
+        "y": 200,
+        "wires": [
+            [
+                "98ab45f4.450b78"
+            ]
+        ]
+    },
+    {
+        "id": "33e233b2.cfb72c",
+        "type": "comment",
+        "z": "a3fb5c53.85d58",
+        "name": "car gate open: COURTYARD_RF_CAR_GATE_OPEN_1 / _2",
+        "info": "",
+        "x": 370,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "c26a9a22.fdec78",
+        "type": "comment",
+        "z": "a3fb5c53.85d58",
+        "name": "car gate ajar: COURTYARD_RF_CAR_GATE_AJAR",
+        "info": "",
+        "x": 370,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "f48402ec.6e3c4",
+        "type": "debug",
+        "z": "a3fb5c53.85d58",
+        "name": "",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "x": 620,
+        "y": 100,
+        "wires": []
+    }
+]

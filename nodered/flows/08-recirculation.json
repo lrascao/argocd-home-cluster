@@ -1,0 +1,409 @@
+[
+    {
+        "id": "5266059c7e6e321f",
+        "type": "tab",
+        "label": "Recirculation",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "a64a2c730594a194",
+        "type": "mqtt in",
+        "z": "5266059c7e6e321f",
+        "name": "message from ground floor",
+        "topic": "groundfloor-recirc-sw/status/input:0",
+        "qos": "2",
+        "datatype": "auto-detect",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": false,
+        "inputs": 0,
+        "x": 170,
+        "y": 180,
+        "wires": [
+            [
+                "a2e8500c895b23e1"
+            ]
+        ]
+    },
+    {
+        "id": "a2e8500c895b23e1",
+        "type": "json",
+        "z": "5266059c7e6e321f",
+        "name": "to json",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 150,
+        "y": 220,
+        "wires": [
+            [
+                "48694031de7c6340"
+            ]
+        ]
+    },
+    {
+        "id": "8462a5f3cfc4e7cb",
+        "type": "change",
+        "z": "5266059c7e6e321f",
+        "name": "create command to set 1st floor light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"id\":1, \"method\":\"Switch.Set\", \"src\": \"1stfloor-recirc-sw-response\", \"params\":{\"id\":0,\"on\":true}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 270,
+        "y": 300,
+        "wires": [
+            [
+                "c31fb5d10e29ad4a"
+            ]
+        ]
+    },
+    {
+        "id": "c31fb5d10e29ad4a",
+        "type": "mqtt out",
+        "z": "5266059c7e6e321f",
+        "name": "publish message to 1st floor switch",
+        "topic": "1stfloor-recirc-sw/rpc",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 260,
+        "y": 340,
+        "wires": []
+    },
+    {
+        "id": "b984732f591ec9ef",
+        "type": "mqtt in",
+        "z": "5266059c7e6e321f",
+        "name": "message from 1st floor suite",
+        "topic": "1stfloor-recirc-sw/status/input:0",
+        "qos": "2",
+        "datatype": "auto-detect",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": false,
+        "inputs": 0,
+        "x": 700,
+        "y": 180,
+        "wires": [
+            [
+                "54d8a7fe8a75a37f"
+            ]
+        ]
+    },
+    {
+        "id": "54d8a7fe8a75a37f",
+        "type": "json",
+        "z": "5266059c7e6e321f",
+        "name": "to json",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 670,
+        "y": 220,
+        "wires": [
+            [
+                "7b0677fe6d8a4618",
+                "f0117594d15fec7a"
+            ]
+        ]
+    },
+    {
+        "id": "48694031de7c6340",
+        "type": "switch",
+        "z": "5266059c7e6e321f",
+        "name": "check switch state",
+        "property": "state",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "false"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 190,
+        "y": 260,
+        "wires": [
+            [
+                "8462a5f3cfc4e7cb"
+            ],
+            [
+                "3a557cbc8b6a1f09"
+            ]
+        ]
+    },
+    {
+        "id": "7b0677fe6d8a4618",
+        "type": "switch",
+        "z": "5266059c7e6e321f",
+        "name": "check switch state",
+        "property": "payload.state",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "false"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 710,
+        "y": 260,
+        "wires": [
+            [
+                "4c1ad709615dd774"
+            ],
+            [
+                "3661a390787a95cc"
+            ]
+        ]
+    },
+    {
+        "id": "4c1ad709615dd774",
+        "type": "change",
+        "z": "5266059c7e6e321f",
+        "name": "create command to set ground floor light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"id\":1, \"method\":\"Switch.Set\", \"src\": \"groundfloor-recirc-sw-response\", \"params\":{\"id\":0,\"on\":true}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 920,
+        "y": 300,
+        "wires": [
+            [
+                "540f3759d11e8c45"
+            ]
+        ]
+    },
+    {
+        "id": "540f3759d11e8c45",
+        "type": "mqtt out",
+        "z": "5266059c7e6e321f",
+        "name": "publish message to ground floor switch",
+        "topic": "groundfloor-recirc-sw/rpc",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 920,
+        "y": 340,
+        "wires": []
+    },
+    {
+        "id": "3a557cbc8b6a1f09",
+        "type": "change",
+        "z": "5266059c7e6e321f",
+        "name": "create command to clear 1st floor light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"id\":1, \"method\":\"Switch.Set\", \"src\": \"1stfloor-recirc-sw-response\", \"params\":{\"id\":0,\"on\":false}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 270,
+        "y": 420,
+        "wires": [
+            [
+                "df9c3e6701051297"
+            ]
+        ]
+    },
+    {
+        "id": "df9c3e6701051297",
+        "type": "mqtt out",
+        "z": "5266059c7e6e321f",
+        "name": "publish message to 1st floor",
+        "topic": "1stfloor-recirc-sw/rpc",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 240,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "3661a390787a95cc",
+        "type": "change",
+        "z": "5266059c7e6e321f",
+        "name": "create command to clear ground floor light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"id\":1, \"method\":\"Switch.Set\", \"src\": \"groundfloor-recirc-sw-response\", \"params\":{\"id\":0,\"on\":false}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 930,
+        "y": 420,
+        "wires": [
+            [
+                "362839f9798df143"
+            ]
+        ]
+    },
+    {
+        "id": "362839f9798df143",
+        "type": "mqtt out",
+        "z": "5266059c7e6e321f",
+        "name": "publish message to ground floor switch",
+        "topic": "groundfloor-recirc-sw/rpc",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 920,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "a1dd0b46f570d591",
+        "type": "mqtt in",
+        "z": "5266059c7e6e321f",
+        "name": "subscribe to ground floor RPC responses",
+        "topic": "groundfloor-recirc-sw-response/rpc",
+        "qos": "2",
+        "datatype": "auto-detect",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": false,
+        "inputs": 0,
+        "x": 220,
+        "y": 40,
+        "wires": [
+            [
+                "478b761c4ed9b6f6"
+            ]
+        ]
+    },
+    {
+        "id": "039bb809b1ffb8d2",
+        "type": "mqtt in",
+        "z": "5266059c7e6e321f",
+        "name": "subscribe to first floor suite RPC responses",
+        "topic": "1stfloor-recirc-sw-response/rpc",
+        "qos": "2",
+        "datatype": "auto-detect",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": false,
+        "inputs": 0,
+        "x": 670,
+        "y": 40,
+        "wires": [
+            [
+                "33fb506dd4207261"
+            ]
+        ]
+    },
+    {
+        "id": "478b761c4ed9b6f6",
+        "type": "debug",
+        "z": "5266059c7e6e321f",
+        "name": "debug 4",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 220,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "33fb506dd4207261",
+        "type": "debug",
+        "z": "5266059c7e6e321f",
+        "name": "debug 5",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 640,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "f0117594d15fec7a",
+        "type": "debug",
+        "z": "5266059c7e6e321f",
+        "name": "debug 6",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 900,
+        "y": 240,
+        "wires": []
+    }
+]

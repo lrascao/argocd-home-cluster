@@ -1,0 +1,20 @@
+{
+    "name": "node-red-project",
+    "description": "A Node-RED Project",
+    "version": "0.0.1",
+    "private": true,
+    "dependencies": {
+        "@flowfuse/node-red-dashboard": "~1.32.0",
+        "@victronenergy/node-red-contrib-victron": "~1.7.27",
+        "node-red-contrib-alexa-cakebaked": "github:cakebake/node-red-contrib-alexa-remote-cakebaked",
+        "node-red-contrib-aws": "^0.7.0",
+        "node-red-contrib-cron": "^0.0.4",
+        "node-red-contrib-cron-plus": "~3.2.0",
+        "node-red-contrib-nighttime": "~1.0.36",
+        "node-red-contrib-play-audio": "^2.5.0",
+        "node-red-contrib-pushover": "^0.2.0",
+        "node-red-contrib-simpletime": "~3.1.0",
+        "node-red-contrib-telegrambot": "~19.0.3",
+        "victron-vrm-api": "~0.4.4"
+    }
+}

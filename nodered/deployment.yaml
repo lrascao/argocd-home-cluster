@@ -7,6 +7,11 @@ metadata:
     app: nodered
 spec:
   replicas: 1
+  # One Node-RED on the userDir, ever. A rolling update on this RWX volume
+  # would run the new pod's gitops-seed (and then a second Node-RED, with its
+  # own MQTT clients and crons) while the old one is still up.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: nodered
@@ -14,11 +19,47 @@ spec:
     metadata:
       labels:
         app: nodered
+      annotations:
+        # Env is read once, at start, and a changed Secret restarts nothing.
+        # Bump this in the same commit as a new sealed-secret.yaml.
+        sealed-env-revision: "1"
     spec:
+      # Brings the userDir in line with git (flows, palette) before Node-RED
+      # starts. Rules in README.md; `bin/nr status` shows what it last did.
+      initContainers:
+      - name: gitops-seed
+        image: nodered/node-red:5.0.10
+        command: ["node", "/gitops/seed/seed.js"]
+        envFrom:
+        # Only so it can warn about env references the Secret does not have.
+        - secretRef:
+            name: nodered-env
+        env:
+        - name: npm_config_cache
+          value: /tmp/npm-cache
+        volumeMounts:
+        - name: data-nodered
+          mountPath: /nodered/data
+        - name: gitops-seed
+          mountPath: /gitops/seed
+          readOnly: true
+        - name: gitops-flows
+          mountPath: /gitops/flows
+          readOnly: true
+        - name: gitops-palette
+          mountPath: /gitops/palette
+          readOnly: true
+        - name: gitops-tmp
+          mountPath: /tmp
       containers:
       - name: nodered
         image: nodered/node-red:5.0.10
         args: ["--settings", "/nodered/config/settings.js", "--port", "1880", "--userDir", "/nodered/data"]
+        envFrom:
+        # The keypad/RF codes and the Telegram chat id the flows read as env.
+        # Not optional: a missing code must stop the pod, not silently never match.
+        - secretRef:
+            name: nodered-env
         env:
         - name: NODE_RED_DBUS_ADDRESS
           value: 192.168.3.54:78 # cerbogx.home but need ip address
@@ -37,3 +78,14 @@ spec:
       - name: data-nodered
         persistentVolumeClaim:
           claimName: pvc-nodered
+      - name: gitops-seed
+        configMap:
+          name: nodered-gitops
+      - name: gitops-flows
+        configMap:
+          name: nodered-flows
+      - name: gitops-palette
+        configMap:
+          name: nodered-palette
+      - name: gitops-tmp
+        emptyDir: {}

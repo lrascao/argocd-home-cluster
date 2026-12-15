@@ -1,0 +1,361 @@
+[
+    {
+        "id": "075663b923a0e209",
+        "type": "tab",
+        "label": "Front door (eufy)",
+        "disabled": false,
+        "info": "Front door, driven by the eufy Floodlight Cam E340 over MQTT (the eufy-mqtt shim).\n\n- A person after dark (global.isNight) turns the floodlight on; it goes off 60s after the last one.\n- Every new detection frame goes to Telegram with what was seen ({{flow.label}}: a recognised name, stranger, person, vehicle...).\n- Door sensor -> open/closed, unchanged.\n\nReplaces the 'Front door' tab (IR sensor, AWS IoT ceiling light, recogniser + S3) and the separate 'Front door floodlight' tab. Imported DISABLED: disable those two and enable this one in one deploy, or the door sensor and floodlight would each be driven twice."
+    },
+    {
+        "id": "bf5e886f848f3984",
+        "type": "nighttime",
+        "z": "075663b923a0e209",
+        "name": "Polima",
+        "lon": "-9.32",
+        "lat": "38.72",
+        "start": "sunrise",
+        "end": "sunset",
+        "x": 110,
+        "y": 120,
+        "wires": [
+            [],
+            []
+        ]
+    },
+    {
+        "id": "806c99d166fc912f",
+        "type": "template",
+        "z": "075663b923a0e209",
+        "name": "new image msg",
+        "field": "payload",
+        "fieldType": "msg",
+        "format": "json",
+        "syntax": "mustache",
+        "template": "{\n    \"chatId\": {{env.TELEGRAM_CHAT_ID}},\n    \"type\": \"photo\",\n    \"content\": \"/nodered/data/tmp/motion_recognised.jpg\"\n}\n",
+        "output": "json",
+        "x": 300,
+        "y": 840,
+        "wires": [
+            [
+                "065aecc303384f9c"
+            ]
+        ]
+    },
+    {
+        "id": "065aecc303384f9c",
+        "type": "telegram sender",
+        "z": "075663b923a0e209",
+        "name": "send to telegram",
+        "bot": "df4b613e.56659",
+        "outputs": 1,
+        "x": 370,
+        "y": 900,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "1cf531d33dce91b1",
+        "type": "file",
+        "z": "075663b923a0e209",
+        "name": "write image to file",
+        "filename": "/nodered/data/tmp/motion_recognised.jpg",
+        "filenameType": "str",
+        "appendNewline": false,
+        "createDir": true,
+        "overwriteFile": "true",
+        "x": 270,
+        "y": 660,
+        "wires": [
+            [
+                "8e540ecf8a7d04f6"
+            ]
+        ]
+    },
+    {
+        "id": "610350aaf4eff4db",
+        "type": "telegram sender",
+        "z": "075663b923a0e209",
+        "name": "send to telegram",
+        "bot": "df4b613e.56659",
+        "outputs": 1,
+        "x": 290,
+        "y": 780,
+        "wires": [
+            [
+                "806c99d166fc912f"
+            ]
+        ]
+    },
+    {
+        "id": "8e540ecf8a7d04f6",
+        "type": "template",
+        "z": "075663b923a0e209",
+        "name": "build front door motion detected message",
+        "field": "payload",
+        "fieldType": "msg",
+        "format": "handlebars",
+        "syntax": "mustache",
+        "template": "{\n    \"chatId\": {{env.TELEGRAM_CHAT_ID}},\n    \"type\": \"message\",\n    \"content\": \"Front door motion detected, {{flow.label}}\"\n}\n",
+        "output": "json",
+        "x": 340,
+        "y": 720,
+        "wires": [
+            [
+                "610350aaf4eff4db"
+            ]
+        ]
+    },
+    {
+        "id": "044144f64b4d1f6b",
+        "type": "comment",
+        "z": "075663b923a0e209",
+        "name": "send the camera's detection frame to telegram, with what it saw",
+        "info": "",
+        "x": 230,
+        "y": 500,
+        "wires": []
+    },
+    {
+        "id": "afbe69a41d666227",
+        "type": "comment",
+        "z": "075663b923a0e209",
+        "name": "floodlight on while a person is at the door after dark",
+        "info": "",
+        "x": 230,
+        "y": 20,
+        "wires": []
+    },
+    {
+        "id": "74f6ea69565795ec",
+        "type": "inject",
+        "z": "075663b923a0e209",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 100,
+        "y": 860,
+        "wires": [
+            [
+                "806c99d166fc912f"
+            ]
+        ]
+    },
+    {
+        "id": "6e50ca557c4de5af",
+        "type": "mqtt in",
+        "z": "075663b923a0e209",
+        "name": "front door: person",
+        "topic": "eufy/t8425t23251202b3/personDetected",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 60,
+        "wires": [
+            [
+                "ab04d4817bf5a1f2"
+            ]
+        ]
+    },
+    {
+        "id": "ab04d4817bf5a1f2",
+        "type": "switch",
+        "z": "075663b923a0e209",
+        "name": "only after dark",
+        "property": "isNight",
+        "propertyType": "global",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 300,
+        "y": 120,
+        "wires": [
+            [
+                "ff61ef83682e33cb"
+            ]
+        ]
+    },
+    {
+        "id": "ff61ef83682e33cb",
+        "type": "trigger",
+        "z": "075663b923a0e209",
+        "name": "on; off 60s after the last person",
+        "op1": "true",
+        "op2": "false",
+        "op1type": "bool",
+        "op2type": "bool",
+        "duration": "60",
+        "extend": true,
+        "overrideDelay": false,
+        "units": "s",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 390,
+        "y": 180,
+        "wires": [
+            [
+                "142e4bd1f7c2c02f"
+            ]
+        ]
+    },
+    {
+        "id": "142e4bd1f7c2c02f",
+        "type": "mqtt out",
+        "z": "075663b923a0e209",
+        "name": "front door floodlight",
+        "topic": "eufy/t8425t23251202b3/set/light",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 480,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "401f2c8524c5ee67",
+        "type": "mqtt in",
+        "z": "075663b923a0e209",
+        "name": "floodlight command result",
+        "topic": "eufy/t8425t23251202b3/set/light/result",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 320,
+        "wires": [
+            [
+                "d18287804f0a22bf"
+            ]
+        ]
+    },
+    {
+        "id": "d18287804f0a22bf",
+        "type": "debug",
+        "z": "075663b923a0e209",
+        "name": "did the floodlight answer?",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload.ok",
+        "statusType": "msg",
+        "x": 410,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "a88c3456f65c3915",
+        "type": "mqtt in",
+        "z": "075663b923a0e209",
+        "name": "front door: every event",
+        "topic": "eufy/t8425t23251202b3/+",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 400,
+        "wires": [
+            [
+                "6623c52b9b83c63a"
+            ]
+        ]
+    },
+    {
+        "id": "6623c52b9b83c63a",
+        "type": "function",
+        "z": "075663b923a0e209",
+        "name": "remember what the camera saw",
+        "func": "// What the camera saw, for the \"{{flow.label}}\" in the Telegram text that goes\n// out with the next detection frame. The frame arrives ~4s after the event, on\n// its own topic, so the event only records what it was and the image path\n// reads it back.\n//\n// The most specific label in the last 15s wins: one detection often arrives as\n// several events (strangerDetected + personDetected), and a name the HomeBase\n// recognised is worth more than \"person\".\nconst event = msg.topic.split(\"/\").pop();\nconst base = {\n    personDetected: \"person\", strangerDetected: \"stranger\",\n    vehicleDetected: \"vehicle\", petDetection: \"pet\", dogDetected: \"dog\",\n    motion: \"motion\",\n}[event];\nif (!base) return null;            // info, event_image, set/..., ptzNotify, ...\n\nlet label = base;\nlet rank = event === \"motion\" ? 0 : event === \"strangerDetected\" ? 2 : 1;\nconst p = (msg.payload && typeof msg.payload === \"object\") ? msg.payload : {};\nif (event === \"personDetected\" && p.person_name) {\n    // The bridge adds person_name + recognized from the HomeBase face roster;\n    // unfamiliar faces are enrolled as \"stranger<N>\", so do not repeat those.\n    if (p.recognized) { label = p.person_name; rank = 3; }\n    else { label = \"stranger\"; rank = 2; }\n}\n\nconst now = Date.now();\nconst prev = flow.get(\"labelMeta\") || { rank: -1, at: 0 };\nif (rank >= prev.rank || now - prev.at > 15000) {\n    flow.set(\"label\", label);\n    flow.set(\"labelMeta\", { rank, at: now });\n}\nnode.status({ text: `${flow.get(\"label\")} @ ${new Date(now).toLocaleTimeString()}` });\nreturn null;\n",
+        "outputs": 0,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 430,
+        "y": 400,
+        "wires": []
+    },
+    {
+        "id": "16450e6b78d957f9",
+        "type": "mqtt in",
+        "z": "075663b923a0e209",
+        "name": "front door: detection frame",
+        "topic": "eufy/t8425t23251202b3/event_image",
+        "qos": "1",
+        "datatype": "buffer",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 540,
+        "wires": [
+            [
+                "28c316366ce63ee5"
+            ]
+        ]
+    },
+    {
+        "id": "28c316366ce63ee5",
+        "type": "function",
+        "z": "075663b923a0e209",
+        "name": "skip retained replay; expire stale label",
+        "func": "// eufy/<sn>/event_image is RETAINED, so every deploy and every broker\n// reconnect replays the last frame. Only a live one is a new detection;\n// letting the replay through would send an old photo on every deploy.\nif (msg.retain === true) return null;\n\n// The label was recorded from the detection event a few seconds earlier. If\n// nothing was recorded recently, fall back to the generic class rather than\n// repeat a label from hours ago -- a stale name on a stranger's photo is the\n// worst thing this message could say.\nconst meta = flow.get(\"labelMeta\") || { at: 0 };\nif (Date.now() - meta.at > 60000) flow.set(\"label\", \"motion\");\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 250,
+        "y": 600,
+        "wires": [
+            [
+                "1cf531d33dce91b1"
+            ]
+        ]
+    }
+]

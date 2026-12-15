@@ -1,0 +1,515 @@
+[
+    {
+        "id": "dfa95fe2e0cee10b",
+        "type": "tab",
+        "label": "Daikin",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "59357b0576081961",
+        "type": "cron",
+        "z": "dfa95fe2e0cee10b",
+        "name": "Every day at 4h0m (UTC)",
+        "crontab": "0 0,1,2,3,4 4 * * *",
+        "x": 170,
+        "y": 100,
+        "wires": [
+            [
+                "468befc2e73ea87e"
+            ]
+        ]
+    },
+    {
+        "id": "468befc2e73ea87e",
+        "type": "template",
+        "z": "dfa95fe2e0cee10b",
+        "name": "build set tank setpoint mqtt message (52)",
+        "field": "payload",
+        "fieldType": "msg",
+        "format": "json",
+        "syntax": "mustache",
+        "template": "{\n    \"state\": {\n        \"desired\": {\n            \"temperature\": 52\n        }\n    }\n}",
+        "output": "json",
+        "x": 260,
+        "y": 160,
+        "wires": [
+            [
+                "b04b6199a7e19a3f",
+                "46ec8233bda9140d"
+            ]
+        ]
+    },
+    {
+        "id": "df6ac31a59f63a1e",
+        "type": "comment",
+        "z": "dfa95fe2e0cee10b",
+        "name": "set tank setpoint everyday at 5h",
+        "info": "",
+        "x": 210,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "b04b6199a7e19a3f",
+        "type": "mqtt out",
+        "z": "dfa95fe2e0cee10b",
+        "name": "publish message to Daikin controller",
+        "topic": "$aws/things/Daikin_Tank_Temperature/shadow/update",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 250,
+        "y": 280,
+        "wires": []
+    },
+    {
+        "id": "05c12d59e35ed1fc",
+        "type": "cron",
+        "z": "dfa95fe2e0cee10b",
+        "name": "Every day at 15h (UTC)",
+        "crontab": "0 0,1,2,3,4 15 * * *",
+        "x": 600,
+        "y": 100,
+        "wires": [
+            [
+                "82193f51377183bc"
+            ]
+        ]
+    },
+    {
+        "id": "82193f51377183bc",
+        "type": "template",
+        "z": "dfa95fe2e0cee10b",
+        "name": "build set tank setpoint mqtt message (52)",
+        "field": "payload",
+        "fieldType": "msg",
+        "format": "json",
+        "syntax": "mustache",
+        "template": "{\n    \"state\": {\n        \"desired\": {\n            \"temperature\": 52\n        }\n    }\n}",
+        "output": "json",
+        "x": 700,
+        "y": 160,
+        "wires": [
+            [
+                "2c1920b8b3dfe71c",
+                "930defa6b7306804"
+            ]
+        ]
+    },
+    {
+        "id": "2c1920b8b3dfe71c",
+        "type": "mqtt out",
+        "z": "dfa95fe2e0cee10b",
+        "name": "publish message to Daikin controller",
+        "topic": "$aws/things/Daikin_Tank_Temperature/shadow/update",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 690,
+        "y": 280,
+        "wires": []
+    },
+    {
+        "id": "125378ee4f636e09",
+        "type": "cron",
+        "z": "dfa95fe2e0cee10b",
+        "name": "Every day at 6h (UTC)",
+        "crontab": "0 0,1,2,3,4 6 * * *",
+        "x": 180,
+        "y": 460,
+        "wires": [
+            [
+                "5ef6540999b54efd"
+            ]
+        ]
+    },
+    {
+        "id": "5ef6540999b54efd",
+        "type": "template",
+        "z": "dfa95fe2e0cee10b",
+        "name": "build set tank setpoint mqtt message (40)",
+        "field": "payload",
+        "fieldType": "msg",
+        "format": "json",
+        "syntax": "mustache",
+        "template": "{\n    \"state\": {\n        \"desired\": {\n            \"temperature\": 40\n        }\n    }\n}",
+        "output": "json",
+        "x": 240,
+        "y": 520,
+        "wires": [
+            [
+                "be051ca44e710715",
+                "18413852eb5526cd"
+            ]
+        ]
+    },
+    {
+        "id": "be051ca44e710715",
+        "type": "mqtt out",
+        "z": "dfa95fe2e0cee10b",
+        "name": "publish message to Daikin controller",
+        "topic": "$aws/things/Daikin_Tank_Temperature/shadow/update",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 290,
+        "y": 660,
+        "wires": []
+    },
+    {
+        "id": "774f32eb1612790d",
+        "type": "cron",
+        "z": "dfa95fe2e0cee10b",
+        "name": "Every day at 16h (UTC)",
+        "crontab": "0 0,1,2,3,4 16 * * *",
+        "x": 620,
+        "y": 460,
+        "wires": [
+            [
+                "5ec01cfc4872564b"
+            ]
+        ]
+    },
+    {
+        "id": "5ec01cfc4872564b",
+        "type": "template",
+        "z": "dfa95fe2e0cee10b",
+        "name": "build set tank setpoint mqtt message (40)",
+        "field": "payload",
+        "fieldType": "msg",
+        "format": "json",
+        "syntax": "mustache",
+        "template": "{\n    \"state\": {\n        \"desired\": {\n            \"temperature\": 40\n        }\n    }\n}",
+        "output": "json",
+        "x": 720,
+        "y": 520,
+        "wires": [
+            [
+                "fedd391b15e8ea9f",
+                "b5c6b26e1bf8a43c"
+            ]
+        ]
+    },
+    {
+        "id": "fedd391b15e8ea9f",
+        "type": "mqtt out",
+        "z": "dfa95fe2e0cee10b",
+        "name": "publish message to Daikin controller",
+        "topic": "$aws/things/Daikin_Tank_Temperature/shadow/update",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 710,
+        "y": 640,
+        "wires": []
+    },
+    {
+        "id": "18413852eb5526cd",
+        "type": "debug",
+        "z": "dfa95fe2e0cee10b",
+        "name": "debug",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 430,
+        "y": 620,
+        "wires": []
+    },
+    {
+        "id": "b5c6b26e1bf8a43c",
+        "type": "debug",
+        "z": "dfa95fe2e0cee10b",
+        "name": "debug",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 790,
+        "y": 600,
+        "wires": []
+    },
+    {
+        "id": "46ec8233bda9140d",
+        "type": "debug",
+        "z": "dfa95fe2e0cee10b",
+        "name": "debug",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 350,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "930defa6b7306804",
+        "type": "debug",
+        "z": "dfa95fe2e0cee10b",
+        "name": "debug",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 770,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "1793c2e2956f8b6f",
+        "type": "inject",
+        "z": "dfa95fe2e0cee10b",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 460,
+        "y": 40,
+        "wires": [
+            [
+                "82193f51377183bc"
+            ]
+        ]
+    },
+    {
+        "id": "61dacc18cbff08b5",
+        "type": "inject",
+        "z": "dfa95fe2e0cee10b",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 120,
+        "y": 360,
+        "wires": [
+            [
+                "5ef6540999b54efd"
+            ]
+        ]
+    },
+    {
+        "id": "b01ed246be71036b",
+        "type": "inject",
+        "z": "dfa95fe2e0cee10b",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 480,
+        "y": 360,
+        "wires": [
+            [
+                "5ec01cfc4872564b"
+            ]
+        ]
+    },
+    {
+        "id": "daikin_tick",
+        "type": "inject",
+        "z": "dfa95fe2e0cee10b",
+        "name": "every 2min",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "120",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "3",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1090,
+        "y": 320,
+        "wires": [
+            [
+                "daikin_http"
+            ]
+        ]
+    },
+    {
+        "id": "daikin_http",
+        "type": "http request",
+        "z": "dfa95fe2e0cee10b",
+        "name": "GET /metrics",
+        "method": "GET",
+        "ret": "txt",
+        "paytoqs": "ignore",
+        "url": "http://daikin.daikin-system.svc.cluster.local:8080/metrics",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 1290,
+        "y": 320,
+        "wires": [
+            [
+                "daikin_fn"
+            ]
+        ]
+    },
+    {
+        "id": "daikin_fn",
+        "type": "function",
+        "z": "dfa95fe2e0cee10b",
+        "name": "parse prometheus metrics",
+        "func": "const wanted = {\n    outdoor_temperature: 'outdoor',\n    room_temperature: 'room',\n    leaving_water_temperature: 'leaving_water',\n    tank_water_temperature: 'tank',\n    desired_tank_water_temperature: 'desired_tank',\n    desired_room_temperature: 'desired_room'\n};\nconst out = {};\nfor (const line of String(msg.payload).split('\\n')) {\n    if (line.startsWith('#')) continue;\n    const parts = line.trim().split(/\\s+/);\n    if (wanted[parts[0]] !== undefined) {\n        out[wanted[parts[0]]] = parseFloat(parts[1]);\n    }\n}\nif (Object.keys(out).length !== 6) {\n    node.warn('expected 6 daikin metrics, got ' + Object.keys(out).length);\n    return null;\n}\n// gauges are all 0 between pod start and the first onecta fetch\nif (Object.values(out).every(v => v === 0)) {\n    node.status({ text: 'skipping pre-fetch zeros' });\n    return null;\n}\nmsg.topic = 'daikin/sensor/state';\nmsg.retain = true;\nmsg.payload = out;\nnode.status({ text: `tank ${out.tank} / room ${out.room}` });\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1540,
+        "y": 320,
+        "wires": [
+            [
+                "daikin_mqtt"
+            ]
+        ]
+    },
+    {
+        "id": "daikin_disc_tick",
+        "type": "inject",
+        "z": "dfa95fe2e0cee10b",
+        "name": "on startup",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "5",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1090,
+        "y": 420,
+        "wires": [
+            [
+                "daikin_disc_fn"
+            ]
+        ]
+    },
+    {
+        "id": "daikin_disc_fn",
+        "type": "function",
+        "z": "dfa95fe2e0cee10b",
+        "d": true,
+        "name": "HA discovery configs",
+        "func": "const sensors = [\n    { key: 'outdoor',      name: 'Outdoor temperature' },\n    { key: 'room',         name: 'Room temperature' },\n    { key: 'leaving_water', name: 'Leaving water temperature' },\n    { key: 'tank',         name: 'Tank temperature' },\n    { key: 'desired_tank', name: 'Desired tank temperature' },\n    { key: 'desired_room', name: 'Desired room temperature' }\n];\nconst device = {\n    identifiers: ['daikin_altherma'],\n    name: 'Daikin Altherma',\n    manufacturer: 'Daikin'\n};\nconst msgs = sensors.map(s => ({\n    topic: `homeassistant/sensor/daikin_${s.key}/config`,\n    retain: true,\n    payload: {\n        name: s.name,\n        unique_id: `daikin_altherma_${s.key}`,\n        state_topic: 'daikin/sensor/state',\n        value_template: `{{ value_json.${s.key} }}`,\n        unit_of_measurement: '\\u00b0C',\n        device_class: 'temperature',\n        state_class: 'measurement',\n        expire_after: 1200,\n        device: device\n    }\n}));\nreturn [msgs];",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1540,
+        "y": 420,
+        "wires": [
+            [
+                "daikin_mqtt"
+            ]
+        ]
+    },
+    {
+        "id": "daikin_mqtt",
+        "type": "mqtt out",
+        "z": "dfa95fe2e0cee10b",
+        "name": "publish (topic from msg)",
+        "topic": "",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 1890,
+        "y": 320,
+        "wires": []
+    }
+]

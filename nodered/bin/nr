@@ -1,0 +1,336 @@
+#!/usr/bin/env node
+'use strict';
+// nr: the git side of Node-RED's flows. See ../README.md.
+//
+//   nr pull     live flows + palette -> flows/*.json, palette/ (refuses if a
+//               sealed value shows up in plain text)
+//   nr check    validate flows/ the way the pod will, plus the env references
+//               against the sealed Secret
+//   nr diff     what differs between live and git, node by node
+//   nr status   what the pod's gitops-seed step did at its last start
+//
+// Against the cluster it only reads (kubectl get / exec cat). It writes only
+// to this checkout.
+
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const lib = require('../gitops/seed.js');
+
+const ROOT = path.resolve(__dirname, '..');
+const FLOWS_DIR = path.join(ROOT, 'flows');
+const PALETTE_DIR = path.join(ROOT, 'palette');
+const KUSTOMIZATION = path.join(ROOT, 'kustomization.yaml');
+const NS = 'nodered';
+const SECRET = 'nodered-env';
+const USERDIR = '/nodered/data';
+const BEGIN = '  # BEGIN nodered-flows (bin/nr pull rewrites this block)';
+const END = '  # END nodered-flows';
+
+// ------------------------------------------------------------------ cluster
+
+function kubectl(args) {
+    const r = spawnSync('kubectl', args, { encoding: 'utf8', maxBuffer: 64 << 20 });
+    if (r.status !== 0) throw new Error(`kubectl ${args.join(' ')}: ${(r.stderr || r.error || '').toString().trim()}`);
+    return r.stdout;
+}
+
+let pod;
+function podName() {
+    if (!pod) {
+        pod = kubectl(['-n', NS, 'get', 'pod', '-l', 'app=nodered', '--field-selector=status.phase=Running',
+            '-o', 'jsonpath={.items[0].metadata.name}']).trim();
+        if (!pod) throw new Error('no running nodered pod');
+    }
+    return pod;
+}
+
+function readLive(file) {
+    return kubectl(['-n', NS, 'exec', podName(), '-c', 'nodered', '--', 'cat', `${USERDIR}/${file}`]);
+}
+
+// The sealed values, as the cluster has them (name -> value), or null.
+function sealedValues() {
+    try {
+        const s = JSON.parse(kubectl(['-n', NS, 'get', 'secret', SECRET, '-o', 'json']));
+        return Object.fromEntries(Object.entries(s.data || {}).map(([k, v]) => [k, Buffer.from(v, 'base64').toString('utf8')]));
+    } catch (e) {
+        return null;
+    }
+}
+
+// --------------------------------------------------------------------- leaks
+
+// Where a sealed value appears in plain text. Values of 6+ characters (the
+// chat id) are looked for anywhere. Short ones (the keypad and RF codes) are
+// looked for where codes live: literal switch rule values, and, from two
+// characters up, as a word in a comment's name or text.
+function findLeaks(nodes, values) {
+    const leaks = [];
+    const literal = (t) => !['env', 'msg', 'flow', 'global', 'jsonata', 'prev'].includes(t);
+    for (const n of nodes) {
+        const text = JSON.stringify(n);
+        for (const [name, value] of Object.entries(values)) {
+            if (!value) continue;
+            let hit = false;
+            if (value.length >= 6) {
+                hit = text.includes(value);
+            } else {
+                if (n.type === 'switch' && Array.isArray(n.rules)) {
+                    hit = n.rules.some((r) => (r.v === value && literal(r.vt)) || (r.v2 === value && literal(r.v2t)));
+                }
+                if (!hit && value.length >= 2 && n.type === 'comment') {
+                    const words = `${n.name || ''} ${n.info || ''}`.split(/\s+/);
+                    hit = words.includes(value);
+                }
+            }
+            if (hit) leaks.push({ node: n, name });
+        }
+    }
+    return leaks;
+}
+
+// --------------------------------------------------------------------- files
+
+function slug(s) {
+    return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'tab';
+}
+
+// container id -> file name, from what is in flows/ now
+function existingFiles() {
+    const map = new Map();
+    if (!fs.existsSync(FLOWS_DIR)) return map;
+    for (const f of lib.assemble(FLOWS_DIR).files) {
+        if (lib.CONFIG_FILE.test(f.name)) continue;
+        const c = f.nodes.find((n) => lib.CONTAINER_TYPES.has(n.type));
+        if (c) map.set(c.id, f.name);
+    }
+    return map;
+}
+
+// Live flows -> [{ name, nodes }]: 00-config.json for global config nodes,
+// then one file per tab or subflow. A tab keeps its file name; a new tab gets
+// the next number, in the order the editor has it.
+function split(nodes) {
+    const existing = existingFiles();
+    const used = [...existing.values()].map((f) => parseInt(f, 10)).filter((x) => !Number.isNaN(x));
+    let next = used.length ? Math.max(...used) + 1 : 1;
+    const containers = nodes.filter((n) => lib.CONTAINER_TYPES.has(n.type));
+    const containerIds = new Set(containers.map((c) => c.id));
+    const byZ = new Map();
+    const config = [];
+    for (const n of nodes) {
+        if (lib.CONTAINER_TYPES.has(n.type)) continue;
+        if (!n.z) {
+            config.push(n);
+            continue;
+        }
+        if (!containerIds.has(n.z)) throw new Error(`node ${n.id} (${n.type}) is on z=${n.z}, which is not a tab or subflow`);
+        if (!byZ.has(n.z)) byZ.set(n.z, []);
+        byZ.get(n.z).push(n);
+    }
+    const files = [{ name: '00-config.json', nodes: config }];
+    for (const c of containers) {
+        const name = existing.get(c.id) || `${String(next++).padStart(2, '0')}-${slug(c.label || c.name || c.id)}.json`;
+        files.push({ name, nodes: [c, ...(byZ.get(c.id) || [])] });
+    }
+    return files.sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+function render(nodes) {
+    return `${JSON.stringify(nodes, null, 4)}\n`;
+}
+
+function kustomizationBlock(names) {
+    return [BEGIN, '  - name: nodered-flows', '    files:', ...names.map((n) => `      - flows/${n}`), END];
+}
+
+function kustomizationFiles() {
+    const lines = fs.readFileSync(KUSTOMIZATION, 'utf8').split('\n');
+    const b = lines.indexOf(BEGIN);
+    const e = lines.indexOf(END);
+    if (b < 0 || e < b) throw new Error(`${KUSTOMIZATION}: the "# BEGIN/END nodered-flows" markers are missing`);
+    return { lines, b, e, files: lines.slice(b + 1, e).filter((l) => l.trim().startsWith('- flows/')).map((l) => l.trim().slice(8)) };
+}
+
+function writeKustomization(names) {
+    const k = kustomizationFiles();
+    const out = [...k.lines.slice(0, k.b), ...kustomizationBlock(names), ...k.lines.slice(k.e + 1)].join('\n');
+    if (out !== k.lines.join('\n')) fs.writeFileSync(KUSTOMIZATION, out);
+}
+
+function writeIfChanged(p, text, changes, label) {
+    const old = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+    if (old === text) return;
+    fs.writeFileSync(p, text);
+    changes.push(`${old === null ? 'added  ' : 'changed'} ${label}`);
+}
+
+function printLeaks(leaks, tabs) {
+    for (const { node: n, name } of leaks) {
+        const where = n.z ? ` on "${tabs.get(n.z) || n.z}"` : '';
+        console.error(`  ${n.id} (${n.type}${n.name ? ` "${n.name}"` : ''})${where} holds the value of ${name} in plain text`);
+    }
+}
+
+function tabLabels(nodes) {
+    return new Map(nodes.filter((n) => lib.CONTAINER_TYPES.has(n.type)).map((n) => [n.id, n.label || n.name || n.id]));
+}
+
+// ----------------------------------------------------------------- commands
+
+function pull(args) {
+    const from = optValue(args, '--from');
+    const paletteFrom = optValue(args, '--palette-from');
+    const live = lib.parseFlows(from ? fs.readFileSync(from, 'utf8') : readLive('flows.json'));
+    const values = sealedValues();
+    if (!values) {
+        // Fail closed: without the values there is no telling whether a code
+        // is about to land in the public repo.
+        if (!args.includes('--skip-secret-check')) {
+            console.error(`Refusing to pull: could not read Secret ${NS}/${SECRET} to check for sealed values in plain`
+                + ' text (wrong kube context?). Nothing was written.');
+            process.exit(1);
+        }
+        console.error('WARN --skip-secret-check: NOT checking for sealed values in plain text');
+    } else {
+        const leaks = findLeaks(live, values);
+        if (leaks.length) {
+            console.error('Refusing to pull: these would put a sealed value into the public repo.');
+            printLeaks(leaks, tabLabels(live));
+            console.error('Set them to the env variable in the editor (typed input "env", {{env.NAME}} in a template,'
+                + ' env.get("NAME") in a function), deploy, and pull again. Nothing was written.');
+            process.exit(1);
+        }
+    }
+    const out = split(live);
+    const { errors, warnings } = lib.validate(out);
+    warnings.forEach((w) => console.error(`WARN ${w}`));
+    if (errors.length) {
+        errors.forEach((e) => console.error(`ERROR ${e}`));
+        console.error('Refusing to pull: the live flows would not pass the pod\'s own check. Nothing was written.');
+        process.exit(1);
+    }
+    const changes = [];
+    fs.mkdirSync(FLOWS_DIR, { recursive: true });
+    const keep = new Set(out.map((f) => f.name));
+    for (const f of lib.assemble(FLOWS_DIR).files) {
+        if (!keep.has(f.name)) {
+            fs.rmSync(path.join(FLOWS_DIR, f.name));
+            changes.push(`removed flows/${f.name}`);
+        }
+    }
+    for (const f of out) writeIfChanged(path.join(FLOWS_DIR, f.name), render(f.nodes), changes, `flows/${f.name}`);
+    writeKustomization(out.map((f) => f.name));
+
+    fs.mkdirSync(PALETTE_DIR, { recursive: true });
+    for (const file of ['package.json', 'package-lock.json']) {
+        const text = paletteFrom ? fs.readFileSync(path.join(paletteFrom, file), 'utf8') : readLive(file);
+        writeIfChanged(path.join(PALETTE_DIR, file), text, changes, `palette/${file}`);
+    }
+    if (!changes.length) {
+        console.log('git already matches live: nothing to pull');
+        return;
+    }
+    changes.forEach((c) => console.log(c));
+    console.log(`\n${live.length} nodes. Review with git diff, then commit and push; Argo restarts Node-RED with them.`);
+}
+
+function check() {
+    const { files, nodes } = lib.assemble(FLOWS_DIR);
+    const { errors, warnings } = lib.validate(files);
+    const k = kustomizationFiles();
+    const names = files.map((f) => f.name);
+    if (k.files.join('\n') !== names.join('\n')) {
+        errors.push(`kustomization.yaml lists [${k.files.join(', ')}] but flows/ holds [${names.join(', ')}]:`
+            + ' only listed files reach the pod (`nr pull` keeps the list right)');
+    }
+    const refs = lib.envRefs(nodes);
+    const values = sealedValues();
+    if (!values) {
+        warnings.push(`could not read Secret ${NS}/${SECRET}: env references and plain-text values not checked`);
+    } else {
+        for (const [name, ids] of refs) {
+            if (!(name in values)) errors.push(`env ${name} is read by ${ids.join(', ')} but is not in Secret ${SECRET}`);
+        }
+        for (const name of Object.keys(values)) {
+            if (!refs.has(name)) warnings.push(`Secret ${SECRET} has ${name}, which no node reads`);
+        }
+        const leaks = findLeaks(nodes, values);
+        if (leaks.length) {
+            printLeaks(leaks, tabLabels(nodes));
+            errors.push(`${leaks.length} sealed value(s) in plain text`);
+        }
+    }
+    warnings.forEach((w) => console.error(`WARN ${w}`));
+    errors.forEach((e) => console.error(`ERROR ${e}`));
+    const tabs = nodes.filter((n) => n.type === 'tab').length;
+    console.log(`${errors.length ? 'FAIL' : 'ok'}: ${nodes.length} nodes, ${tabs} tabs, ${files.length} files, `
+        + `${refs.size} env references`);
+    if (errors.length) process.exit(1);
+}
+
+function diff() {
+    const live = lib.parseFlows(readLive('flows.json'));
+    const git = lib.assemble(FLOWS_DIR).nodes;
+    const tabs = new Map([...tabLabels(git), ...tabLabels(live)]);
+    const L = new Map(live.map((n) => [n.id, n]));
+    const G = new Map(git.map((n) => [n.id, n]));
+    const lines = [];
+    const label = (n) => `${n.type}${n.name ? ` "${n.name}"` : ''} ${n.id}`;
+    const where = (n) => (lib.CONTAINER_TYPES.has(n.type) ? `[${n.label || n.name || n.id}]` : n.z ? `[${tabs.get(n.z) || n.z}]` : '[config]');
+    for (const [id, n] of L) {
+        if (!G.has(id)) lines.push(`${where(n)} + only live: ${label(n)}`);
+        else if (JSON.stringify(lib.canon(n)) !== JSON.stringify(lib.canon(G.get(id)))) lines.push(`${where(n)} ~ changed:   ${label(n)}`);
+    }
+    for (const [id, n] of G) if (!L.has(id)) lines.push(`${where(n)} - only git:  ${label(n)}`);
+    lines.sort().forEach((l) => console.log(l));
+    const pal = ['package.json', 'package-lock.json'].filter((f) => {
+        const a = readLive(f);
+        const b = fs.existsSync(path.join(PALETTE_DIR, f)) ? fs.readFileSync(path.join(PALETTE_DIR, f), 'utf8') : '';
+        return JSON.stringify(lib.canon(JSON.parse(a))) !== JSON.stringify(lib.canon(b ? JSON.parse(b) : null));
+    });
+    pal.forEach((f) => console.log(`[palette] ~ ${f} differs`));
+    console.log(lines.length || pal.length
+        ? `\nlive: ${live.length} nodes, git: ${git.length} nodes. \`nr pull\` takes live into git.`
+        : `live and git match (${live.length} nodes, palette included)`);
+}
+
+function status() {
+    let text;
+    try {
+        text = readLive('.gitops/last-run.json');
+    } catch (e) {
+        console.log('no .gitops/last-run.json yet: the gitops-seed step has not run on this PVC');
+        return;
+    }
+    const r = JSON.parse(text);
+    console.log(`last start: ${r.time}`);
+    for (const k of ['flows', 'palette']) {
+        const x = r[k] || {};
+        console.log(`  ${k.padEnd(8)} ${x.result || '?'}${x.aside ? `  (saved aside: ${x.aside})` : ''}${x.error ? `  ${x.error}` : ''}`);
+    }
+    (r.log || []).filter((l) => !l.startsWith('INFO')).forEach((l) => console.log(`  ${l}`));
+}
+
+function optValue(args, flag) {
+    const i = args.indexOf(flag);
+    return i >= 0 ? args[i + 1] : undefined;
+}
+
+module.exports = { findLeaks, split, render, kustomizationBlock };
+
+if (require.main === module) {
+    const [cmd, ...args] = process.argv.slice(2);
+    const commands = { pull, check, diff, status };
+    if (!commands[cmd]) {
+        console.error('usage: nr pull [--from FLOWS.json --palette-from DIR] [--skip-secret-check] | nr check | nr diff | nr status');
+        process.exit(2);
+    }
+    try {
+        commands[cmd](args);
+    } catch (e) {
+        console.error(`nr ${cmd}: ${e.message}`);
+        process.exit(1);
+    }
+}

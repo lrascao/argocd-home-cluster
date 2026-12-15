@@ -1,0 +1,625 @@
+[
+    {
+        "id": "tab_evcs_lm",
+        "type": "tab",
+        "label": "EVCS Load Management",
+        "disabled": false,
+        "info": "Caps EVCS charge current to keep total grid import under 10kW contracted."
+    },
+    {
+        "id": "grid_in",
+        "type": "victron-input-system",
+        "z": "tab_evcs_lm",
+        "outputs": 1,
+        "service": "com.victronenergy.system",
+        "path": "/Ac/Grid/L1/Power",
+        "serviceObj": {
+            "service": "com.victronenergy.system",
+            "name": "Venus system",
+            "communityTag": "system"
+        },
+        "pathObj": {
+            "path": "/Ac/Grid/L1/Power",
+            "type": "float",
+            "name": "Grid L1 (W)"
+        },
+        "name": "Grid L1 Power",
+        "onlyChanges": false,
+        "rateLimit": "0.2",
+        "conditionalMode": false,
+        "condition1HysteresisEnabled": false,
+        "condition1HysteresisThreshold": "",
+        "outputTrue": "",
+        "outputFalse": "",
+        "debounce": "",
+        "x": 110,
+        "y": 180,
+        "wires": [
+            [
+                "join_state",
+                "15c75cbad578c604"
+            ]
+        ]
+    },
+    {
+        "id": "car_pwr_in",
+        "type": "victron-input-evcharger",
+        "z": "tab_evcs_lm",
+        "outputs": 1,
+        "service": "com.victronenergy.evcharger/40",
+        "path": "/Ac/Power",
+        "serviceObj": {
+            "service": "com.victronenergy.evcharger/40",
+            "name": "EVCS"
+        },
+        "name": "Car Power",
+        "onlyChanges": false,
+        "rateLimit": "0.2",
+        "conditionalMode": false,
+        "condition1HysteresisEnabled": false,
+        "condition1HysteresisThreshold": "",
+        "outputTrue": "",
+        "outputFalse": "",
+        "debounce": "",
+        "x": 120,
+        "y": 240,
+        "wires": [
+            [
+                "join_state",
+                "15c75cbad578c604"
+            ]
+        ]
+    },
+    {
+        "id": "car_stat_in",
+        "type": "victron-input-evcharger",
+        "z": "tab_evcs_lm",
+        "outputs": 1,
+        "service": "com.victronenergy.evcharger/40",
+        "path": "/Status",
+        "serviceObj": {
+            "service": "com.victronenergy.evcharger/40",
+            "name": "EVCS"
+        },
+        "name": "Car Status",
+        "onlyChanges": false,
+        "rateLimit": "0.2",
+        "conditionalMode": false,
+        "condition1HysteresisEnabled": false,
+        "condition1HysteresisThreshold": "",
+        "outputTrue": "",
+        "outputFalse": "",
+        "debounce": "",
+        "x": 120,
+        "y": 300,
+        "wires": [
+            [
+                "join_state",
+                "15c75cbad578c604"
+            ]
+        ]
+    },
+    {
+        "id": "join_state",
+        "type": "function",
+        "z": "tab_evcs_lm",
+        "name": "collect latest values",
+        "func": "// stash each input by topic into flow context with a timestamp\nconst now = Date.now();\n\nif (msg.topic && msg.topic.includes('Grid')) {\n    flow.set('grid',{v:msg.payload,t:now});\n} else if (msg.topic && msg.topic.includes('Consumption')) {\n    flow.set('consumption',{v:msg.payload,t:now});\n} else if (msg.topic && msg.topic.includes('Power')) {\n    flow.set('carP',{v:msg.payload,t:now});\n} else if (msg.topic && msg.topic.includes('Status')) {\n    flow.set('carS',{v:msg.payload,t:now});\n}\n\n// but victron nodes may not set topic distinctly; fall back on a hint field\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 380,
+        "y": 160,
+        "wires": [
+            [
+                "calc"
+            ]
+        ]
+    },
+    {
+        "id": "tick",
+        "type": "inject",
+        "z": "tab_evcs_lm",
+        "name": "every 5s",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "5",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 2,
+        "topic": "tick",
+        "payload": "",
+        "payloadType": "date",
+        "x": 340,
+        "y": 280,
+        "wires": [
+            [
+                "calc"
+            ]
+        ]
+    },
+    {
+        "id": "calc",
+        "type": "function",
+        "z": "tab_evcs_lm",
+        "name": "compute SetCurrent",
+        "func": "// ============================================================\n// Node-RED  |  \"compute SetCurrent\"  function node\n// EVCS load management: fast-trip on sustained grid overload,\n// then slow recovery toward MAX_A without breaching the trip line.\n//\n// Inputs (from flow context, set by the input nodes):\n//   flow.grid = { v: <grid L1 power W>, t: <ms epoch> }\n//   flow.carP = { v: <EVCS AC power W>, t: <ms epoch> }\n//   flow.carS = { v: <EVCS /Status enum>, t: <ms epoch> }\n//\n// Outputs: [ SetCurrent(A), StartStop(0|1), log(str) ]\n// ============================================================\n\n// ===================== CONFIG =====================\nconst V          = 230;      // single-phase volts\nconst X_W        = 6000;     // TRIP threshold: total grid power above this...\nconst Y_MS       = 10000;    // ...continuously for this long -> trip to MIN\nconst MIN_A      = 6;\nconst MAX_A      = 21;\nconst STEP_A     = 5;        // recovery/ramp step size (A)\nconst STEP_MS    = 300000;   // min time between +STEP_A increases (ms) = 5 min\nconst STALE_MS   = 15000;    // failsafe if grid/car data older than this\nconst PREDICT_HEADROOM_W = 300; // cushion under X when predicting a step\n\n// ---- EVCS /StartStop values ----\nconst STOP  = 0;\nconst START = 1;\n\n// ---- EVCS /Status enum (com.victronenergy.evcharger) ----\nconst ST_DISCONNECTED = 0;\nconst ST_CONNECTED    = 1;\nconst ST_CHARGING     = 2;\nconst ST_CHARGED      = 3;\nconst ST_WAIT_SUN     = 4;\nconst ST_WAIT_RFID    = 5;\nconst ST_WAIT_START   = 6;\nconst ST_LOW_SOC      = 7;\n// ==================================================\n\nconst ST_NAMES = {\n  [ST_DISCONNECTED]:'DISCONNECTED', [ST_CONNECTED]:'CONNECTED',\n  [ST_CHARGING]:'CHARGING', [ST_CHARGED]:'CHARGED',\n  [ST_WAIT_SUN]:'WAIT_SUN', [ST_WAIT_RFID]:'WAIT_RFID',\n  [ST_WAIT_START]:'WAIT_START', [ST_LOW_SOC]:'LOW_SOC'\n};\nconst stName = s => ST_NAMES[s] || ('status '+s);\n\nconst now  = Date.now();\nconst grid = flow.get('grid');\nconst consumption = flow.get('consumption');\nconst carP = flow.get('carP');\nconst carS = flow.get('carS');\n\n// ---- failsafe: stale/missing data -> MIN, reset state ----\nfunction stale(o){ return !o || (now - o.t) > STALE_MS; }\nif (stale(grid) || stale(carP) || stale(carS) || stale(consumption)) {\n  flow.set('state','NORMAL');\n  flow.set('overSince', null);\n\n  node.status({fill:'red',shape:'ring',text:'stale -> MIN'});\n  return [\n    {payload:MIN_A,topic:'set'},\n    {payload:START,topic:'startstop'},\n    {payload:'FAILSAFE stale',topic:'log'}\n    ];\n}\n\nconst gridW  = Number(grid.v);\nconst status = carS ? carS.v : ST_DISCONNECTED;\nconst charging = (status === ST_CONNECTED || status === ST_CHARGING);\n\n// ---- not charging: idle, reset everything ----\nif (!charging) {\n  flow.set('state','NORMAL');\n  flow.set('overSince', null);\n  flow.set('lastStepT', 0);\n\n  node.status({fill:'grey',shape:'dot',text:'not charging'});\n  return [\n    null,\n    null,\n    {payload:'idle status='+stName(status),topic:'log'}\n    ];\n}\n\nlet state = flow.get('state') || 'NORMAL';\nlet setA  = flow.get('lastSet');\nif (setA === undefined || setA === null) setA = MIN_A;\n\n// ---- track continuous time above X (trip detection) ----\nlet overSince = flow.get('overSince');\nif (gridW > X_W) {\n  if (!overSince) { overSince = now; flow.set('overSince', now); }\n} else {\n  overSince = null;\n  flow.set('overSince', null);\n}\nconst overFor = overSince ? (now - overSince) : 0;\n\n// ============ TRIP: sustained overload -> MIN immediately ============\n// Applies in ANY state. Safety backstop.\n// Only meaningful if we're above MIN_A: 6A is the EVCS-enforced floor, so\n// if we're already at 6A and grid is still > X, that's other loads\n// (heatpump, battery) which we tolerate -- don't re-trip, just hold at 6A\n// and let the predictive guard decide when it's safe to climb again.\nif (overFor >= Y_MS && setA > MIN_A) {\n  flow.set('state','RECOVERING');   // begin slow recovery after tripping\n  flow.set('lastSet', MIN_A);\n  flow.set('lastStepT', now);       // start recovery dwell from the trip\n  flow.set('overSince', null);      // reset the trip window\n\n  node.status({fill:'red',shape:'dot',text:'TRIP '+Math.round(gridW)+'W -> '+MIN_A+'A'});\n  return [\n    {payload:MIN_A,topic:'set'},\n    {payload:START,topic:'startstop'},\n    {payload:'TRIP grid='+Math.round(gridW)+'W overFor='+overFor+'ms -> '+MIN_A+'A',topic:'log'}\n  ];\n}\n\n// ============ RECOVERING: step up slowly, never breach X ============\nif (state === 'RECOVERING') {\n  if (setA >= MAX_A) {                    // reached max -> steady state\n    flow.set('state','NORMAL');\n    node.status({fill:'green',shape:'dot',text:'recovered, MAX '+MAX_A+'A'});\n    return [\n      {payload:MAX_A,topic:'set'},\n      {payload:START,topic:'startstop'},\n      {payload:'RECOVERED to MAX',topic:'log'}\n      ];\n  }\n\n  const lastStepT = flow.get('lastStepT') || 0;\n  const dwellOk   = (now - lastStepT) >= STEP_MS;\n  const predictedGrid = gridW + (STEP_A * V);\n  const safeToStep = predictedGrid <= (X_W - PREDICT_HEADROOM_W);\n\n  if (dwellOk && safeToStep) {\n    setA = Math.min(setA + STEP_A, MAX_A);\n    flow.set('lastSet', setA);\n    flow.set('lastStepT', now);\n    \n    node.status({fill:'yellow',shape:'dot',text:'recover +'+STEP_A+' -> '+setA+'A ('+Math.round(gridW)+'W)'});\n    return [\n      {payload:setA,topic:'set'},\n      {payload:START,topic:'startstop'},\n      {payload:'RECOVER step -> '+setA+'A grid='+Math.round(gridW)+'W',topic:'log'}\n      ];\n  } else {\n    const why = !dwellOk ? 'dwell' : 'no headroom (pred '+Math.round(predictedGrid)+'W)';\n\n    node.status({fill:'yellow',shape:'ring',text:'recover hold '+setA+'A ('+why+')'});\n    return [\n      {payload:setA,topic:'set'},\n      {payload:START,topic:'startstop'},\n      null\n      ];\n  }\n}\n\n// ============ NORMAL: charging, no sustained overload ============\nif (setA < MAX_A) {\n  const lastStepT = flow.get('lastStepT') || 0;\n  const dwellOk   = (now - lastStepT) >= STEP_MS;\n  const predictedGrid = gridW + (STEP_A * V);\n  const safeToStep = predictedGrid <= (X_W - PREDICT_HEADROOM_W);\n  if (dwellOk && safeToStep) {\n    setA = Math.min(setA + STEP_A, MAX_A);\n    flow.set('lastSet', setA);\n    flow.set('lastStepT', now);\n\n    node.status({fill:'green',shape:'dot',text:'ramp -> '+setA+'A ('+Math.round(gridW)+'W)'});\n    return [\n      {payload:setA,topic:'set'},\n      {payload:START,topic:'startstop'},\n      {payload:'NORMAL ramp -> '+setA+'A grid='+Math.round(gridW)+'W',topic:'log'}\n      ];\n  }\n}\n\n// steady: re-assert current setpoint\nnode.status({fill:'green',shape:'dot',text:'hold '+setA+'A ('+Math.round(gridW)+'W)'});\nreturn [\n  {payload:setA,topic:'set'},\n  {payload:START,topic:'startstop'},\n  null\n  ];",
+        "outputs": 3,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 620,
+        "y": 220,
+        "wires": [
+            [
+                "out_setcurrent"
+            ],
+            [],
+            [
+                "dbg_log"
+            ]
+        ]
+    },
+    {
+        "id": "set_mode",
+        "type": "victron-output-evcharger",
+        "z": "tab_evcs_lm",
+        "outputs": 0,
+        "service": "com.victronenergy.evcharger/40",
+        "path": "/Mode",
+        "serviceObj": {
+            "service": "com.victronenergy.evcharger/40",
+            "name": "EVCS"
+        },
+        "pathObj": {
+            "path": "/Mode",
+            "type": "enum",
+            "name": "Mode"
+        },
+        "name": "Mode=Manual",
+        "x": 920,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "mode_val",
+        "type": "change",
+        "z": "tab_evcs_lm",
+        "name": "force 0",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "0",
+                "tot": "num"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 690,
+        "y": 80,
+        "wires": [
+            [
+                "set_mode"
+            ]
+        ]
+    },
+    {
+        "id": "out_setcurrent",
+        "type": "victron-output-evcharger",
+        "z": "tab_evcs_lm",
+        "outputs": 0,
+        "service": "com.victronenergy.evcharger/40",
+        "path": "/SetCurrent",
+        "serviceObj": {
+            "service": "com.victronenergy.evcharger/40",
+            "name": "EVCS"
+        },
+        "pathObj": {
+            "path": "/SetCurrent",
+            "type": "float",
+            "name": "Charge current setpoint (A)"
+        },
+        "name": "SetCurrent",
+        "x": 930,
+        "y": 180,
+        "wires": []
+    },
+    {
+        "id": "out_startstop",
+        "type": "victron-output-evcharger",
+        "z": "tab_evcs_lm",
+        "outputs": 0,
+        "service": "com.victronenergy.evcharger/40",
+        "path": "/StartStop",
+        "serviceObj": {
+            "service": "com.victronenergy.evcharger/40",
+            "name": "EVCS"
+        },
+        "pathObj": {
+            "path": "/StartStop",
+            "type": "enum",
+            "name": "Start/Stop"
+        },
+        "name": "StartStop",
+        "x": 920,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "dbg_log",
+        "type": "debug",
+        "z": "tab_evcs_lm",
+        "name": "log",
+        "active": true,
+        "tosidebar": true,
+        "complete": "payload",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 910,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "15c75cbad578c604",
+        "type": "debug",
+        "z": "tab_evcs_lm",
+        "name": "debug 7",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload",
+        "statusType": "auto",
+        "x": 360,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "dash_tick",
+        "type": "inject",
+        "z": "tab_evcs_lm",
+        "name": "dash 3s",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "3",
+        "crontab": "",
+        "once": false,
+        "topic": "dashtick",
+        "x": 560,
+        "y": 620,
+        "wires": [
+            [
+                "dash_build"
+            ]
+        ]
+    },
+    {
+        "id": "dash_build",
+        "type": "function",
+        "z": "tab_evcs_lm",
+        "name": "build dashboard msgs",
+        "func": "const V=230, CEIL=9200, MINA=6, MAXA=32;\nconst grid=flow.get('grid'), carP=flow.get('carP'), carS=flow.get('carS');\nconst lastSet=flow.get('lastSet');\nconst gridW = grid?Number(grid.v):null;\nconst carW  = carP?Number(carP.v):0;\nconst carA  = V?carW/V:0;\nconst houseNoCar = (gridW!=null)?gridW-carW:null;\nconst headroomW  = (houseNoCar!=null)?CEIL-houseNoCar:null;\nlet targetA = (headroomW!=null)?Math.floor(headroomW/V):0;\nif(targetA>MAXA)targetA=MAXA; if(targetA<0)targetA=0;\nconst status = carS?carS.v:0;\nconst statusText = ({0:'Disconnected',1:'Connected',2:'Charging',3:'Charged',4:'Waiting sun',5:'Waiting RFID',6:'Waiting start',7:'Low SOC'})[status]||('status '+status);\n\n// stale?\nconst now=Date.now();\nconst isStale = !grid || (now-grid.t)>15000;\n\nconst gaugeTarget = {payload: (lastSet!=null?lastSet:targetA), topic:'target'};\nconst gaugeHead   = {payload: headroomW!=null?Math.round(headroomW):0, topic:'headroom'};\nconst txt = {payload: isStale? '⚠ STALE DATA — failsafe' : (statusText + (lastSet===0?' • PAUSED':(lastSet? ' • '+lastSet+'A':''))), topic:'status'};\n\n// chart: two series via topic\nconst chartGrid = {payload:[{series:'Grid W',data:[{x:now,y:gridW}]},{series:'Ceiling',data:[{x:now,y:CEIL}]}], topic:'power'};\nconst chartAmps = {payload:[{series:'Target A',data:[{x:now,y:(lastSet!=null?lastSet:targetA)}]},{series:'Actual A',data:[{x:now,y:Math.round(carA*10)/10}]}], topic:'amps'};\n\nreturn [gaugeTarget, gaugeHead, txt, chartGrid, chartAmps];",
+        "outputs": 5,
+        "noerr": 0,
+        "x": 800,
+        "y": 620,
+        "wires": [
+            [
+                "ui_g_target"
+            ],
+            [
+                "ui_g_head"
+            ],
+            [
+                "ui_txt_status"
+            ],
+            [
+                "2b8c1edd95827144"
+            ],
+            [
+                "44199e2f9e9cca1b"
+            ]
+        ]
+    },
+    {
+        "id": "ui_g_target",
+        "type": "ui-gauge",
+        "z": "tab_evcs_lm",
+        "name": "Target Current",
+        "group": "ui_group_evcs",
+        "order": 1,
+        "value": "payload",
+        "valueType": "msg",
+        "width": "3",
+        "height": "3",
+        "gtype": "gauge",
+        "title": "Charge Setpoint",
+        "alwaysShowTitle": false,
+        "units": "A",
+        "icon": "",
+        "prefix": "",
+        "suffix": " A",
+        "segments": [
+            {
+                "from": "0",
+                "color": "#e53935",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "6",
+                "color": "#fb8c00",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "12",
+                "color": "#43a047",
+                "text": "",
+                "textType": "label"
+            }
+        ],
+        "min": "0",
+        "max": "32",
+        "sizeThickness": "",
+        "sizeGap": "",
+        "sizeKeyThickness": "",
+        "className": "",
+        "x": 1060,
+        "y": 560,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "ui_g_head",
+        "type": "ui-gauge",
+        "z": "tab_evcs_lm",
+        "name": "Headroom",
+        "group": "ui_group_evcs",
+        "order": 2,
+        "value": "payload",
+        "valueType": "msg",
+        "width": "3",
+        "height": "3",
+        "gtype": "gauge",
+        "title": "Grid Headroom",
+        "alwaysShowTitle": false,
+        "units": "W",
+        "icon": "",
+        "prefix": "",
+        "suffix": " W",
+        "segments": [
+            {
+                "from": "-2000",
+                "color": "#e53935",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "500",
+                "color": "#fb8c00",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "2000",
+                "color": "#43a047",
+                "text": "",
+                "textType": "label"
+            }
+        ],
+        "min": "-2000",
+        "max": "9200",
+        "sizeThickness": "",
+        "sizeGap": "",
+        "sizeKeyThickness": "",
+        "className": "",
+        "x": 1050,
+        "y": 620,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "ui_txt_status",
+        "type": "ui-text",
+        "z": "tab_evcs_lm",
+        "group": "ui_group_evcs",
+        "order": 3,
+        "width": "6",
+        "height": "1",
+        "name": "Status",
+        "label": "State",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": "",
+        "color": "#000000",
+        "wrapText": false,
+        "className": "",
+        "value": "payload",
+        "valueType": "msg",
+        "x": 1050,
+        "y": 680,
+        "wires": []
+    },
+    {
+        "id": "2b8c1edd95827144",
+        "type": "ui-chart",
+        "z": "tab_evcs_lm",
+        "group": "ui_group_evcs_chart",
+        "name": "Power vs Ceiling",
+        "label": "chart",
+        "order": 9007199254740991,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "",
+        "ymax": "",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "circle",
+        "pointRadius": 4,
+        "showLegend": true,
+        "removeOlder": 1,
+        "removeOlderUnit": "3600",
+        "removeOlderPoints": "",
+        "colors": [
+            "#0095ff",
+            "#ff0000",
+            "#ff7f0e",
+            "#2ca02c",
+            "#a347e1",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 6,
+        "height": 8,
+        "className": "",
+        "interpolation": "linear",
+        "x": 1090,
+        "y": 740,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "44199e2f9e9cca1b",
+        "type": "ui-chart",
+        "z": "tab_evcs_lm",
+        "group": "ui_group_evcs_chart",
+        "name": "Target vs Actual A",
+        "label": "chart",
+        "order": 9007199254740991,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "",
+        "ymax": "",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "circle",
+        "pointRadius": 4,
+        "showLegend": true,
+        "removeOlder": 1,
+        "removeOlderUnit": "3600",
+        "removeOlderPoints": "",
+        "colors": [
+            "#0095ff",
+            "#ff0000",
+            "#ff7f0e",
+            "#2ca02c",
+            "#a347e1",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 6,
+        "height": 8,
+        "className": "",
+        "interpolation": "linear",
+        "x": 1090,
+        "y": 800,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "98ec6de0389fd35a",
+        "type": "victron-input-system",
+        "z": "tab_evcs_lm",
+        "outputs": 1,
+        "service": "com.victronenergy.system",
+        "path": "/Ac/Consumption/L1/Power",
+        "serviceObj": {
+            "service": "com.victronenergy.system",
+            "name": "Venus system",
+            "communityTag": "system"
+        },
+        "pathObj": {
+            "path": "/Ac/Consumption/L1/Power",
+            "type": "float",
+            "name": "AC Consumption L1 (W)"
+        },
+        "name": "AC Consumption",
+        "onlyChanges": false,
+        "rateLimit": "0.2",
+        "conditionalMode": false,
+        "condition1HysteresisEnabled": false,
+        "condition1HysteresisThreshold": "",
+        "outputTrue": "",
+        "outputFalse": "",
+        "debounce": "",
+        "x": 100,
+        "y": 120,
+        "wires": [
+            [
+                "15c75cbad578c604",
+                "join_state"
+            ]
+        ]
+    }
+]

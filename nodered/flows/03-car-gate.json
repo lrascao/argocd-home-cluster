@@ -1,0 +1,282 @@
+[
+    {
+        "id": "53d3fba4.24af24",
+        "type": "tab",
+        "label": "Car Gate",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "4a6143a1.6b302c",
+        "type": "mqtt in",
+        "z": "53d3fba4.24af24",
+        "name": "message from car gate",
+        "topic": "$aws/things/Car_gate_1/shadow/update/accepted",
+        "qos": "2",
+        "broker": "91c98ebe.dba36",
+        "inputs": 0,
+        "x": 120,
+        "y": 80,
+        "wires": [
+            [
+                "edbfd14d.7d796"
+            ]
+        ]
+    },
+    {
+        "id": "edbfd14d.7d796",
+        "type": "json",
+        "z": "53d3fba4.24af24",
+        "name": "to json",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 110,
+        "y": 120,
+        "wires": [
+            [
+                "6de26d41.aff4b4"
+            ]
+        ]
+    },
+    {
+        "id": "6de26d41.aff4b4",
+        "type": "switch",
+        "z": "53d3fba4.24af24",
+        "name": "if gate is opening",
+        "property": "payload.state.reported.gate",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "opening",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 170,
+        "y": 160,
+        "wires": [
+            [
+                "7b59fe34.54bd6"
+            ]
+        ]
+    },
+    {
+        "id": "7b2a9bfb.816d84",
+        "type": "comment",
+        "z": "53d3fba4.24af24",
+        "name": "have alexa provide some feedback when the car gate is opening",
+        "info": "",
+        "x": 310,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "86807e60.a6694",
+        "type": "alexa-remote-routine",
+        "z": "53d3fba4.24af24",
+        "name": "alexa speaks in hall",
+        "account": "56eb7bf1.1abdc4",
+        "routineNode": {
+            "type": "speak",
+            "payload": {
+                "type": "regular",
+                "text": {
+                    "type": "str",
+                    "value": "car gate is now opening"
+                },
+                "devices": [
+                    "G090LF11743211R5"
+                ]
+            }
+        },
+        "x": 190,
+        "y": 200,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "5c38a547.be8dec",
+        "type": "mqtt in",
+        "z": "53d3fba4.24af24",
+        "name": "message from car gate",
+        "topic": "$aws/things/Car_gate_1/shadow/update/accepted",
+        "qos": "2",
+        "broker": "91c98ebe.dba36",
+        "inputs": 0,
+        "x": 640,
+        "y": 80,
+        "wires": [
+            [
+                "98abd47e.249578"
+            ]
+        ]
+    },
+    {
+        "id": "98abd47e.249578",
+        "type": "json",
+        "z": "53d3fba4.24af24",
+        "name": "to json",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 610,
+        "y": 120,
+        "wires": [
+            [
+                "781bbf79.993c9"
+            ]
+        ]
+    },
+    {
+        "id": "781bbf79.993c9",
+        "type": "switch",
+        "z": "53d3fba4.24af24",
+        "name": "if gate is closed",
+        "property": "payload.state.reported.gate",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "closed",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 660,
+        "y": 160,
+        "wires": [
+            [
+                "26868f52.a5c6f"
+            ]
+        ]
+    },
+    {
+        "id": "7c6c854e.f0e1dc",
+        "type": "alexa-remote-routine",
+        "z": "53d3fba4.24af24",
+        "name": "alexa speaks in hall",
+        "account": "56eb7bf1.1abdc4",
+        "routineNode": {
+            "type": "speak",
+            "payload": {
+                "type": "regular",
+                "text": {
+                    "type": "str",
+                    "value": "car gate is now closing"
+                },
+                "devices": [
+                    "G090LF11743211R5"
+                ]
+            }
+        },
+        "x": 690,
+        "y": 200,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "7b59fe34.54bd6",
+        "type": "change",
+        "z": "53d3fba4.24af24",
+        "name": "create command to blink yellow light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"blink yellow\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 270,
+        "y": 240,
+        "wires": [
+            [
+                "75eb6ea2.45d42",
+                "a0ea9cbe.06932",
+                "d7ab7095.14c93"
+            ]
+        ]
+    },
+    {
+        "id": "26868f52.a5c6f",
+        "type": "change",
+        "z": "53d3fba4.24af24",
+        "name": "create command to stop blinking",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"reset\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 740,
+        "y": 240,
+        "wires": [
+            [
+                "75eb6ea2.45d42",
+                "a0ea9cbe.06932",
+                "d7ab7095.14c93"
+            ]
+        ]
+    },
+    {
+        "id": "75eb6ea2.45d42",
+        "type": "mqtt out",
+        "z": "53d3fba4.24af24",
+        "name": "publish message to courtyard status lights",
+        "topic": "$aws/things/Courtyard_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 510,
+        "y": 340,
+        "wires": []
+    },
+    {
+        "id": "a0ea9cbe.06932",
+        "type": "mqtt out",
+        "z": "53d3fba4.24af24",
+        "name": "publish message to front gate keypad status lights",
+        "topic": "$aws/things/Front_Gate_keypad_1_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 530,
+        "y": 380,
+        "wires": []
+    },
+    {
+        "id": "d7ab7095.14c93",
+        "type": "mqtt out",
+        "z": "53d3fba4.24af24",
+        "name": "publish message to hall keypad status lights",
+        "topic": "$aws/things/Hall_keypad_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 510,
+        "y": 420,
+        "wires": []
+    }
+]

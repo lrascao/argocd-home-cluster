@@ -1,0 +1,128 @@
+[
+    {
+        "id": "4c77be1e.93ddc",
+        "type": "tab",
+        "label": "Alexa initializer",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "5570b12c.afb41",
+        "type": "alexa-remote-routine",
+        "z": "4c77be1e.93ddc",
+        "name": "alexa speaks",
+        "account": "56eb7bf1.1abdc4",
+        "routineNode": {
+            "type": "speak",
+            "payload": {
+                "type": "regular",
+                "text": {
+                    "type": "msg",
+                    "value": "payload"
+                },
+                "devices": [
+                    "G090XG079337063J"
+                ]
+            }
+        },
+        "x": 510,
+        "y": 180,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "e8c41043.f0508",
+        "type": "alexa-remote-init",
+        "z": "4c77be1e.93ddc",
+        "name": "",
+        "account": "56eb7bf1.1abdc4",
+        "option": "initialise",
+        "x": 320,
+        "y": 40,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "bb6ac591.05e708",
+        "type": "cron",
+        "z": "4c77be1e.93ddc",
+        "name": "Every hour",
+        "crontab": "0 0 * * * *",
+        "x": 80,
+        "y": 40,
+        "wires": [
+            [
+                "e8c41043.f0508"
+            ]
+        ]
+    },
+    {
+        "id": "75c85f65.ed989",
+        "type": "inject",
+        "z": "4c77be1e.93ddc",
+        "name": "",
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 100,
+        "y": 180,
+        "wires": [
+            [
+                "59ddc5b8.bec3dc"
+            ]
+        ]
+    },
+    {
+        "id": "59ddc5b8.bec3dc",
+        "type": "change",
+        "z": "4c77be1e.93ddc",
+        "name": "",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "hello there",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 300,
+        "y": 180,
+        "wires": [
+            [
+                "5570b12c.afb41"
+            ]
+        ]
+    },
+    {
+        "id": "3dfaaa12.f39036",
+        "type": "inject",
+        "z": "4c77be1e.93ddc",
+        "name": "",
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 120,
+        "y": 100,
+        "wires": [
+            [
+                "e8c41043.f0508"
+            ]
+        ]
+    }
+]

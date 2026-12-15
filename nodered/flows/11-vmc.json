@@ -1,0 +1,142 @@
+[
+    {
+        "id": "35863fc48fc50882",
+        "type": "tab",
+        "label": "VMC",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "31423bb125d6083f",
+        "type": "inject",
+        "z": "35863fc48fc50882",
+        "name": "every 60s",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "60",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "2",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 100,
+        "wires": [
+            [
+                "6d782c36cb500613"
+            ]
+        ]
+    },
+    {
+        "id": "6d782c36cb500613",
+        "type": "http request",
+        "z": "35863fc48fc50882",
+        "name": "GET /info",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "https://duco_424b9b.home/info",
+        "tls": "duco_tls",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 420,
+        "y": 100,
+        "wires": [
+            [
+                "236b57df5e7a8db9"
+            ]
+        ]
+    },
+    {
+        "id": "236b57df5e7a8db9",
+        "type": "function",
+        "z": "35863fc48fc50882",
+        "name": "build temps payload",
+        "func": "const s = msg.payload?.Ventilation?.Sensor;\nif (!s) { node.warn('no Sensor block in /info response'); return null; }\nconst t = (x) => (typeof x?.Val === 'number' ? x.Val / 10 : null);\nmsg.topic = 'ducobox/sensor/temps';\nmsg.retain = true;\nmsg.payload = {\n    oda: t(s.TempOda),\n    sup: t(s.TempSup),\n    eta: t(s.TempEta),\n    eha: t(s.TempEha)\n};\nnode.status({ text: `oda ${msg.payload.oda} / eta ${msg.payload.eta}` });\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 660,
+        "y": 100,
+        "wires": [
+            [
+                "187c75bffbe2e4b7"
+            ]
+        ]
+    },
+    {
+        "id": "3090010f851e0156",
+        "type": "inject",
+        "z": "35863fc48fc50882",
+        "name": "on startup",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "5",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 180,
+        "wires": [
+            [
+                "2bd124eb585c174b"
+            ]
+        ]
+    },
+    {
+        "id": "2bd124eb585c174b",
+        "type": "function",
+        "z": "35863fc48fc50882",
+        "d": true,
+        "name": "HA discovery configs",
+        "func": "const sensors = [\n    { key: 'oda', name: 'Outdoor temperature' },\n    { key: 'sup', name: 'Supply temperature' },\n    { key: 'eta', name: 'Extract temperature' },\n    { key: 'eha', name: 'Exhaust temperature' }\n];\nconst device = {\n    identifiers: ['ducobox_d550'],\n    name: 'Ducobox D550',\n    manufacturer: 'Duco',\n    model: 'D550'\n};\nconst msgs = sensors.map(s => ({\n    topic: `homeassistant/sensor/ducobox_${s.key}/config`,\n    retain: true,\n    payload: {\n        name: s.name,\n        unique_id: `ducobox_d550_temp_${s.key}`,\n        state_topic: 'ducobox/sensor/temps',\n        value_template: `{{ value_json.${s.key} }}`,\n        unit_of_measurement: '\\u00b0C',\n        device_class: 'temperature',\n        state_class: 'measurement',\n        expire_after: 120,\n        device: device\n    }\n}));\nreturn [msgs];",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 660,
+        "y": 180,
+        "wires": [
+            [
+                "187c75bffbe2e4b7"
+            ]
+        ]
+    },
+    {
+        "id": "187c75bffbe2e4b7",
+        "type": "mqtt out",
+        "z": "35863fc48fc50882",
+        "name": "publish (topic from msg)",
+        "topic": "",
+        "qos": "",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "c038c05b1185d7c7",
+        "x": 950,
+        "y": 120,
+        "wires": []
+    }
+]

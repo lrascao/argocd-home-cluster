@@ -1,0 +1,672 @@
+[
+    {
+        "id": "6dbf2c66.341c44",
+        "type": "tab",
+        "label": "Front Gate",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "56ba1fcd.e894e",
+        "type": "json",
+        "z": "6dbf2c66.341c44",
+        "name": "to json",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 70,
+        "y": 80,
+        "wires": [
+            [
+                "937c9b66.75e4f8"
+            ]
+        ]
+    },
+    {
+        "id": "30c58747.f76788",
+        "type": "mqtt in",
+        "z": "6dbf2c66.341c44",
+        "name": "message from front gate keypad",
+        "topic": "$aws/things/Front_Gate_keypad_1/shadow/update/accepted",
+        "qos": "2",
+        "broker": "91c98ebe.dba36",
+        "inputs": 0,
+        "x": 130,
+        "y": 20,
+        "wires": [
+            [
+                "56ba1fcd.e894e"
+            ]
+        ]
+    },
+    {
+        "id": "937c9b66.75e4f8",
+        "type": "switch",
+        "z": "6dbf2c66.341c44",
+        "name": "check input morse code",
+        "property": "payload.state.reported.code",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "FRONT_KEYPAD_DOORBELL_1",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "FRONT_KEYPAD_DOORBELL_2",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "FRONT_KEYPAD_UNLOCK_FRONT_GATE",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "FRONT_KEYPAD_CAR_GATE_AJAR",
+                "vt": "env"
+            },
+            {
+                "t": "eq",
+                "v": "FRONT_KEYPAD_CAR_GATE_OPEN",
+                "vt": "env"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 5,
+        "x": 130,
+        "y": 140,
+        "wires": [
+            [
+                "a57a0adc.e652a8",
+                "df2ef8c3.296748",
+                "ded56d44.8e165"
+            ],
+            [
+                "a57a0adc.e652a8",
+                "df2ef8c3.296748",
+                "ded56d44.8e165"
+            ],
+            [
+                "a7326cac.a6d06",
+                "c35d5ee8.3324b"
+            ],
+            [
+                "a5843c9f.75d13",
+                "c35d5ee8.3324b"
+            ],
+            [
+                "5ccfd699.777d78",
+                "c35d5ee8.3324b"
+            ]
+        ]
+    },
+    {
+        "id": "360d57b6.70eb68",
+        "type": "change",
+        "z": "6dbf2c66.341c44",
+        "name": "create command to ring speakers",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"melody\":\"G4 2 E4 2 _ _ G4 2 E4 2\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 820,
+        "y": 100,
+        "wires": [
+            [
+                "a78babce.5b1068",
+                "9b32a6eb.00d048",
+                "12cc23b7.65ea0c"
+            ]
+        ]
+    },
+    {
+        "id": "a78babce.5b1068",
+        "type": "mqtt out",
+        "z": "6dbf2c66.341c44",
+        "name": "publish message to front gate speaker",
+        "topic": "$aws/things/Front_Gate_speaker/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 850,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "9b32a6eb.00d048",
+        "type": "mqtt out",
+        "z": "6dbf2c66.341c44",
+        "name": "publish message to hall speaker",
+        "topic": "$aws/things/Hall_speaker/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 830,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "12cc23b7.65ea0c",
+        "type": "mqtt out",
+        "z": "6dbf2c66.341c44",
+        "name": "publish message to courtyard speaker",
+        "topic": "$aws/things/Courtyard_speaker/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 850,
+        "y": 180,
+        "wires": []
+    },
+    {
+        "id": "a57a0adc.e652a8",
+        "type": "change",
+        "z": "6dbf2c66.341c44",
+        "name": "create command to blink yellow light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"blink yellow\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 830,
+        "y": 260,
+        "wires": [
+            [
+                "91456dab.7d75",
+                "ac0708c3.f829c8"
+            ]
+        ]
+    },
+    {
+        "id": "91456dab.7d75",
+        "type": "mqtt out",
+        "z": "6dbf2c66.341c44",
+        "name": "publish message to front keypad status lights",
+        "topic": "$aws/things/Front_Gate_keypad_1_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 880,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "df2ef8c3.296748",
+        "type": "delay",
+        "z": "6dbf2c66.341c44",
+        "name": "",
+        "pauseType": "delay",
+        "timeout": "100",
+        "timeoutUnits": "milliseconds",
+        "rate": "1",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "outputs": 1,
+        "x": 710,
+        "y": 60,
+        "wires": [
+            [
+                "360d57b6.70eb68"
+            ]
+        ]
+    },
+    {
+        "id": "ded56d44.8e165",
+        "type": "alexa-remote-routine",
+        "z": "6dbf2c66.341c44",
+        "name": "alexa speaks",
+        "account": "56eb7bf1.1abdc4",
+        "routineNode": {
+            "type": "speak",
+            "payload": {
+                "type": "announcement",
+                "text": {
+                    "type": "str",
+                    "value": "someone is ringing at the front gate"
+                },
+                "devices": [
+                    "1184e85090ee4015922528c8fb465ad7"
+                ]
+            }
+        },
+        "x": 710,
+        "y": 20,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "ac0708c3.f829c8",
+        "type": "delay",
+        "z": "6dbf2c66.341c44",
+        "name": "",
+        "pauseType": "delay",
+        "timeout": "30",
+        "timeoutUnits": "seconds",
+        "rate": "1",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "outputs": 1,
+        "x": 740,
+        "y": 340,
+        "wires": [
+            [
+                "48dafdf8.339654"
+            ]
+        ]
+    },
+    {
+        "id": "48dafdf8.339654",
+        "type": "change",
+        "z": "6dbf2c66.341c44",
+        "name": "create command to reset lights",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"reset\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 830,
+        "y": 380,
+        "wires": [
+            [
+                "91456dab.7d75"
+            ]
+        ]
+    },
+    {
+        "id": "a79d655f.6afb78",
+        "type": "comment",
+        "z": "6dbf2c66.341c44",
+        "name": "doorbell: FRONT_KEYPAD_DOORBELL_1 / _2",
+        "info": "",
+        "x": 550,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "a7326cac.a6d06",
+        "type": "change",
+        "z": "6dbf2c66.341c44",
+        "name": "create command to unlock front gate",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"unlock\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 770,
+        "y": 480,
+        "wires": [
+            [
+                "d65fc8a8.308ef8"
+            ]
+        ]
+    },
+    {
+        "id": "d65fc8a8.308ef8",
+        "type": "mqtt out",
+        "z": "6dbf2c66.341c44",
+        "name": "publish message to front gate lock",
+        "topic": "$aws/things/Front_Gate_lock/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 780,
+        "y": 520,
+        "wires": []
+    },
+    {
+        "id": "3a64dbf0.2ebb84",
+        "type": "comment",
+        "z": "6dbf2c66.341c44",
+        "name": "unlock front gate: FRONT_KEYPAD_UNLOCK_FRONT_GATE",
+        "info": "",
+        "x": 650,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "ec581dad.99c3",
+        "type": "comment",
+        "z": "6dbf2c66.341c44",
+        "name": "car gate ajar: FRONT_KEYPAD_CAR_GATE_AJAR",
+        "info": "",
+        "x": 650,
+        "y": 640,
+        "wires": []
+    },
+    {
+        "id": "a5843c9f.75d13",
+        "type": "change",
+        "z": "6dbf2c66.341c44",
+        "name": "create command to ajar car gate",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"gate\":\"ajar\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 750,
+        "y": 680,
+        "wires": [
+            [
+                "8383a92c.4f8c18"
+            ]
+        ]
+    },
+    {
+        "id": "8383a92c.4f8c18",
+        "type": "mqtt out",
+        "z": "6dbf2c66.341c44",
+        "name": "publish message to car gate",
+        "topic": "$aws/things/Car_gate_1/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 760,
+        "y": 720,
+        "wires": []
+    },
+    {
+        "id": "3e06223.5dc1ade",
+        "type": "mqtt out",
+        "z": "6dbf2c66.341c44",
+        "name": "publish message to front gate keypad status lights",
+        "topic": "$aws/things/Front_Gate_keypad_1_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 230,
+        "y": 480,
+        "wires": []
+    },
+    {
+        "id": "c35d5ee8.3324b",
+        "type": "change",
+        "z": "6dbf2c66.341c44",
+        "name": "create command to set green light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"green\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 160,
+        "y": 440,
+        "wires": [
+            [
+                "3e06223.5dc1ade",
+                "5038d8c.789eb28"
+            ]
+        ]
+    },
+    {
+        "id": "5038d8c.789eb28",
+        "type": "delay",
+        "z": "6dbf2c66.341c44",
+        "name": "",
+        "pauseType": "delay",
+        "timeout": "10",
+        "timeoutUnits": "seconds",
+        "rate": "1",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "outputs": 1,
+        "x": 100,
+        "y": 520,
+        "wires": [
+            [
+                "7928017f.743a7"
+            ]
+        ]
+    },
+    {
+        "id": "7928017f.743a7",
+        "type": "change",
+        "z": "6dbf2c66.341c44",
+        "name": "create command to reset light",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"status\":\"reset\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 190,
+        "y": 560,
+        "wires": [
+            [
+                "a2845203.315b9"
+            ]
+        ]
+    },
+    {
+        "id": "dac5ed4e.01f97",
+        "type": "comment",
+        "z": "6dbf2c66.341c44",
+        "name": "set green on keypad and reset after 5s",
+        "info": "",
+        "x": 170,
+        "y": 400,
+        "wires": []
+    },
+    {
+        "id": "a2845203.315b9",
+        "type": "mqtt out",
+        "z": "6dbf2c66.341c44",
+        "name": "publish message to front gate keypad status lights",
+        "topic": "$aws/things/Front_Gate_keypad_1_status_lights/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 270,
+        "y": 600,
+        "wires": []
+    },
+    {
+        "id": "8253b06b.22de8",
+        "type": "comment",
+        "z": "6dbf2c66.341c44",
+        "name": "car gate open: FRONT_KEYPAD_CAR_GATE_OPEN",
+        "info": "",
+        "x": 650,
+        "y": 800,
+        "wires": []
+    },
+    {
+        "id": "5ccfd699.777d78",
+        "type": "change",
+        "z": "6dbf2c66.341c44",
+        "name": "create command to open car gate",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"gate\":\"open\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 760,
+        "y": 840,
+        "wires": [
+            [
+                "d11c261f.2f4338"
+            ]
+        ]
+    },
+    {
+        "id": "d11c261f.2f4338",
+        "type": "mqtt out",
+        "z": "6dbf2c66.341c44",
+        "name": "publish message to car gate",
+        "topic": "$aws/things/Car_gate_1/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 760,
+        "y": 880,
+        "wires": []
+    },
+    {
+        "id": "2ade307e.230f9",
+        "type": "comment",
+        "z": "6dbf2c66.341c44",
+        "name": "turn lights on if nighttime",
+        "info": "",
+        "x": 1090,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "531a4772.145e18",
+        "type": "nighttime",
+        "z": "6dbf2c66.341c44",
+        "name": "Polima",
+        "lon": "-9.32",
+        "lat": "38.72",
+        "start": "sunrise",
+        "end": "sunset",
+        "x": 1030,
+        "y": 480,
+        "wires": [
+            [],
+            []
+        ]
+    },
+    {
+        "id": "3e627a01.f9eff6",
+        "type": "function",
+        "z": "6dbf2c66.341c44",
+        "name": "is night time",
+        "func": "context.data = context.data || {};\n\nswitch (msg.topic) {\n        \n    case \"isNight\":\n        context.data.nighttime = msg.payload\n        break;\n}\n\nif (context.data.nighttime) {\n    context.data = null;\n    return {payload:true};\n}\n",
+        "outputs": 1,
+        "noerr": 0,
+        "x": 1090,
+        "y": 520,
+        "wires": [
+            [
+                "2d594e10.e6ae82"
+            ]
+        ]
+    },
+    {
+        "id": "631b7b07.1edc74",
+        "type": "mqtt out",
+        "z": "6dbf2c66.341c44",
+        "name": "send message to front door ceiling light",
+        "topic": "$aws/things/Front_Door_ceiling_light/shadow/update",
+        "qos": "",
+        "retain": "",
+        "broker": "91c98ebe.dba36",
+        "x": 1220,
+        "y": 600,
+        "wires": []
+    },
+    {
+        "id": "2d594e10.e6ae82",
+        "type": "change",
+        "z": "6dbf2c66.341c44",
+        "name": "create command to turn front door ceiling light on",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"state\":{\"desired\":{\"power\":\"on\"}}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1230,
+        "y": 560,
+        "wires": [
+            [
+                "631b7b07.1edc74"
+            ]
+        ]
+    }
+]
