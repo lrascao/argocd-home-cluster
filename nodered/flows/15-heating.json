@@ -1,0 +1,171 @@
+[
+    {
+        "id": "61e200156285a7f6",
+        "type": "tab",
+        "label": "Heating",
+        "disabled": false,
+        "info": "Night setback for the Daikin Altherma: the room setpoint goes down at bedtime and back up for the morning.\n\n**Comfort hours** (local time, Europe/Lisbon): Monday to Friday 07:00-23:00, Saturday and Sunday 08:00-00:00. The setpoint goes back up 30 minutes early (WARMUP_MINUTES), so it is 06:30 / 07:30 on the Daikin; after past raises the living room gained about 1 C within 30-60 minutes. Edit COMFORT at the top of the function to change the hours.\n\n**At night the Daikin is set to 16.** That is not the room temperature: the heat pump controls on the wired controller in the hall, which carries a -2.5 C offset set on the indoor unit, and with the radiator cold it reads about 1.3 C under the living room. 16 there holds the living room near 17. In mild weather the house does not get that cold by morning, so mostly the heat pump just does not heat at night.\n\n**The day setpoint is yours.** At bedtime the flow remembers whatever the setpoint was (set by hand, in the app or on the hall controller) and puts it back in the morning. It only acts at the two changes a day: a setpoint changed by hand holds until the next one. Nothing is remembered from a setpoint already at 16 or under.\n\n**Commands** go to the daikin-controller (daikin/altherma/set/room_temperature), which checks them against the unit's limits and spends one of Daikin's 200 requests a day on each real change. Its answer (set, unchanged, rejected, failed) comes back on .../result; one not set or unchanged is retried every 5 minutes, 3 tries in all. The node's status shows the period, the next change and the last command.\n\n**State** is published retained on heating/schedule/state (period, since, next_change, day_setpoint, last_command). Home Assistant shows it on the Climate dashboard, Heating view, and this flow reads it back after a restart, so a restart neither forgets the day setpoint nor misses a change that fell while Node-RED was down.\n\nKeep the Daikin's own heating schedule disabled (it is, as of 2026-12-15): it would fight this one at every change.\n\nTested by a harness that runs the function with a fake clock: weekday, weekend and summer-time boundaries, restarts, missed changes, retries.",
+        "env": []
+    },
+    {
+        "id": "baa4d8aadd2233fd",
+        "type": "comment",
+        "z": "61e200156285a7f6",
+        "name": "Night setback: see this tab's description (i)",
+        "info": "",
+        "x": 220,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "24a433ec7c5eeab2",
+        "type": "inject",
+        "z": "61e200156285a7f6",
+        "name": "every minute",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "60",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "10",
+        "topic": "tick",
+        "payload": "",
+        "payloadType": "date",
+        "x": 150,
+        "y": 100,
+        "wires": [
+            [
+                "5b0898f42d254286"
+            ]
+        ]
+    },
+    {
+        "id": "584f177e9c6e60f8",
+        "type": "mqtt in",
+        "z": "61e200156285a7f6",
+        "name": "Daikin state (setpoint now)",
+        "topic": "daikin/altherma/state",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": false,
+        "rh": 0,
+        "inputs": 0,
+        "x": 200,
+        "y": 160,
+        "wires": [
+            [
+                "5b0898f42d254286"
+            ]
+        ]
+    },
+    {
+        "id": "31008bb5542b28d2",
+        "type": "mqtt in",
+        "z": "61e200156285a7f6",
+        "name": "own state, read back after a restart",
+        "topic": "heating/schedule/state",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": false,
+        "rh": 0,
+        "inputs": 0,
+        "x": 200,
+        "y": 220,
+        "wires": [
+            [
+                "5b0898f42d254286"
+            ]
+        ]
+    },
+    {
+        "id": "7086d56e68fde5bb",
+        "type": "mqtt in",
+        "z": "61e200156285a7f6",
+        "name": "controller's answer",
+        "topic": "daikin/altherma/set/room_temperature/result",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "91c98ebe.dba36",
+        "nl": false,
+        "rap": false,
+        "rh": 0,
+        "inputs": 0,
+        "x": 200,
+        "y": 280,
+        "wires": [
+            [
+                "5b0898f42d254286"
+            ]
+        ]
+    },
+    {
+        "id": "5b0898f42d254286",
+        "type": "function",
+        "z": "61e200156285a7f6",
+        "name": "Heating schedule",
+        "func": "// Night setback. The tab's description (the \"i\" panel) has the why.\n//\n// In:  \"tick\", every minute and once at start, plus three MQTT topics:\n//        daikin/altherma/state                   the setpoint now (desired_room)\n//        heating/schedule/state                  this node's own state, read back after a restart\n//        daikin/altherma/set/room_temperature/result   what the controller did with a command\n// Out: 1  a room setpoint command, to daikin/altherma/set/room_temperature\n//      2  this node's state, retained on heating/schedule/state\n\n// Comfort hours in local time, by weekday (0 = Sunday), as [from, to] in\n// minutes after midnight. 24 * 60 is the midnight that ends the day.\nconst TZ = 'Europe/Lisbon';\nconst COMFORT = {\n    0: [8 * 60, 24 * 60],   // Sunday\n    1: [7 * 60, 23 * 60],   // Monday\n    2: [7 * 60, 23 * 60],\n    3: [7 * 60, 23 * 60],\n    4: [7 * 60, 23 * 60],\n    5: [7 * 60, 23 * 60],   // Friday\n    6: [8 * 60, 24 * 60],   // Saturday\n};\n// The setpoint goes back up this long before comfort starts. After past\n// raises the living room gained ~1 C within 30-60 min (fixed 50 C water).\nconst WARMUP_MINUTES = 30;\n// The Daikin's setpoint at night. It is not the room temperature: with the\n// radiator cold the hall controller reads ~1.3 C under the living room\n// (Dec 1-9 2026: -1.16..-1.57), so 16 here holds the living room near 17.\nconst NIGHT_SETPOINT = 16;\n// A command not answered set/unchanged is sent again after RETRY_MINUTES,\n// MAX_TRIES times in all. Repeats cost Daikin nothing once one has landed:\n// the controller answers \"unchanged\" without a request.\nconst RETRY_MINUTES = 5;\nconst MAX_TRIES = 3;\n// After a restart, how long to wait for the retained state before deciding\n// there is none (a first run, or a broker that lost its retained store).\nconst RESTORE_WAIT_MS = 2 * 60 * 1000;\n\nconst DAIKIN_STATE_TOPIC = 'daikin/altherma/state';\nconst STATE_TOPIC = 'heating/schedule/state';\nconst RESULT_TOPIC = 'daikin/altherma/set/room_temperature/result';\n\nconst fmt = new Intl.DateTimeFormat('en-GB', {\n    timeZone: TZ, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',\n});\nconst WEEKDAY = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };\n\nfunction local(t) {\n    const p = {};\n    for (const x of fmt.formatToParts(t)) p[x.type] = x.value;\n    return {\n        weekday: WEEKDAY[p.weekday],\n        minute: Number(p.hour) * 60 + Number(p.minute),\n        label: `${p.weekday} ${p.hour}:${p.minute}`,\n    };\n}\n\nfunction periodAt(t) {\n    const { weekday, minute } = local(t);\n    const [from, to] = COMFORT[weekday];\n    return minute >= from - WARMUP_MINUTES && minute < to ? 'day' : 'night';\n}\n\n// Every boundary falls on a 5-minute mark (Lisbon is a whole hour off UTC)\nfunction nextChange(t) {\n    const step = 5 * 60 * 1000;\n    const current = periodAt(t);\n    let x = Math.floor(t.getTime() / step) * step + step;\n    for (let i = 0; i < 8 * 24 * 12; i++, x += step) {\n        if (periodAt(new Date(x)) !== current) return new Date(x);\n    }\n    return null;\n}\n\nconst s = flow.get('heating') || { startedAt: Date.now() };\nconst now = new Date();\nlet out = null;\nlet changed = false;\n\nfunction command(value) {\n    s.pending = { value, tries: 1, sentAt: now.getTime() };\n    s.lastCommand = { value, status: 'sent', at: now.toISOString() };\n    return { payload: String(value) };\n}\n\nfunction stateMessage() {\n    const next = nextChange(now);\n    return {\n        payload: {\n            period: s.period,\n            since: s.since,\n            next_change: next ? next.toISOString() : null,\n            night_setpoint: NIGHT_SETPOINT,\n            day_setpoint: typeof s.daySetpoint === 'number' ? s.daySetpoint : null,\n            last_command: s.lastCommand || null,\n        },\n    };\n}\n\nfunction showStatus() {\n    const next = nextChange(now);\n    const until = next ? ` until ${local(next).label}` : '';\n    const last = s.lastCommand ? ` · sent ${s.lastCommand.value}: ${s.lastCommand.status}` : '';\n    const bad = s.lastCommand && !['set', 'unchanged', 'sent'].includes(s.lastCommand.status);\n    node.status({ fill: bad ? 'red' : s.period === 'night' ? 'blue' : 'yellow', shape: 'dot', text: `${s.period}${until}${last}` });\n}\n\nif (msg.topic === DAIKIN_STATE_TOPIC) {\n    const v = msg.payload && msg.payload.desired_room;\n    if (typeof v === 'number') s.desiredRoom = v;\n    flow.set('heating', s);\n    return null;\n}\n\nif (msg.topic === STATE_TOPIC) {\n    // Every publish of ours comes back too; only the first, retained copy\n    // carries anything we do not already know.\n    const p = msg.payload;\n    if (!s.restored && msg.retain && p && typeof p === 'object' && (p.period === 'day' || p.period === 'night')) {\n        s.period = p.period;\n        s.since = p.since;\n        if (typeof p.day_setpoint === 'number') s.daySetpoint = p.day_setpoint;\n        if (p.last_command) s.lastCommand = p.last_command;\n    }\n    s.restored = true;\n    flow.set('heating', s);\n    return null;\n}\n\nif (msg.topic === RESULT_TOPIC) {\n    const r = msg.payload || {};\n    const p = s.pending;\n    // The retained copy is history, and commands may come from elsewhere\n    // (one typed by hand): only the answer to ours counts.\n    if (msg.retain || !p || Number(r.requested) !== p.value) return null;\n    s.lastCommand = { value: p.value, status: r.status, detail: r.detail || null, at: r.at || now.toISOString() };\n    if (r.status === 'failed') {\n        node.warn(`Setpoint ${p.value} failed (${r.detail}), try ${p.tries} of ${MAX_TRIES}`);\n    } else {\n        if (r.status === 'rejected') node.warn(`Setpoint ${p.value} rejected: ${r.detail}`);\n        s.pending = null;\n    }\n    flow.set('heating', s);\n    showStatus();\n    return [null, stateMessage()];\n}\n\n// A tick\nif (!s.restored) {\n    if (Date.now() - s.startedAt < RESTORE_WAIT_MS) {\n        flow.set('heating', s);\n        return null;\n    }\n    s.restored = true;\n}\n\nconst period = periodAt(now);\nif (s.period !== 'day' && s.period !== 'night') {\n    // First run: adopt the period as it is and change nothing\n    s.period = period;\n    s.since = now.toISOString();\n    node.log(`First run: ${period}, setpoint left as it is`);\n    changed = true;\n} else if (period !== s.period) {\n    if (period === 'night') {\n        // Remember the day's setpoint, whatever it was set to by hand, so the\n        // morning puts it back. One already at or under the night setpoint is\n        // not a day setpoint worth remembering.\n        if (typeof s.desiredRoom === 'number' && s.desiredRoom > NIGHT_SETPOINT) s.daySetpoint = s.desiredRoom;\n        out = command(NIGHT_SETPOINT);\n    } else if (typeof s.daySetpoint === 'number') {\n        out = command(s.daySetpoint);\n    } else {\n        node.warn('Morning, but no day setpoint remembered: setpoint left as it is');\n    }\n    node.log(`${s.period} -> ${period}` + (out ? `, setpoint ${out.payload}` : ''));\n    s.period = period;\n    s.since = now.toISOString();\n    changed = true;\n} else if (s.pending && now.getTime() - s.pending.sentAt >= RETRY_MINUTES * 60 * 1000) {\n    if (s.pending.tries >= MAX_TRIES) {\n        node.warn(`Setpoint ${s.pending.value}: no success after ${MAX_TRIES} tries, giving up`);\n        s.lastCommand = Object.assign({}, s.lastCommand, { status: 'gave up', at: now.toISOString() });\n        s.pending = null;\n        changed = true;\n    } else {\n        s.pending.tries += 1;\n        s.pending.sentAt = now.getTime();\n        out = { payload: String(s.pending.value) };\n    }\n}\n\nlet state = null;\nif (changed || !s.published) {\n    s.published = true;\n    state = stateMessage();\n}\nflow.set('heating', s);\nshowStatus();\nreturn [out, state];\n",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 530,
+        "y": 180,
+        "wires": [
+            [
+                "56a8fb61e6f5d4d1"
+            ],
+            [
+                "a508de2f645443a6"
+            ]
+        ]
+    },
+    {
+        "id": "56a8fb61e6f5d4d1",
+        "type": "mqtt out",
+        "z": "61e200156285a7f6",
+        "name": "room setpoint command",
+        "topic": "daikin/altherma/set/room_temperature",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 860,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "a508de2f645443a6",
+        "type": "mqtt out",
+        "z": "61e200156285a7f6",
+        "name": "schedule state (retained)",
+        "topic": "heating/schedule/state",
+        "qos": "1",
+        "retain": "true",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 860,
+        "y": 220,
+        "wires": []
+    }
+]

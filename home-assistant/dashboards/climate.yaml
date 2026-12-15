@@ -183,6 +183,27 @@ views:
           - entity: sensor.hall_controller_raw_temperature
             name: Hall controller, raw
 
+      # The night setback (Node-RED, Heating tab). Target in the graph above
+      # shows it acting: down to 16 at bedtime, back to the remembered day
+      # setpoint 30 minutes before the comfort hours (weekdays 07:00-23:00,
+      # weekends 08:00-00:00). 16 on the Daikin is about 17 in the living
+      # room, because of the hall controller's offset.
+      - type: entities
+        title: Night setback
+        entities:
+          - entity: sensor.heating_period
+            name: Now
+          - entity: sensor.heating_next_change
+            name: Next change
+            format: datetime
+          - entity: sensor.heating_day_setpoint
+            name: Day setpoint, restored each morning
+          - entity: sensor.daikin_altherma_desired_room_temperature
+            name: Setpoint now
+          - entity: sensor.daikin_altherma_last_setpoint_command
+            name: Last setpoint command
+            secondary_info: last-changed
+
       # Thermostat error: heat pump reading minus comfort rooms. Radiator
       # effect: raw hall controller minus the Zigbee sensor beside it, about
       # +0.75 C with the radiator cold and +1.3..+1.75 C once heating runs.

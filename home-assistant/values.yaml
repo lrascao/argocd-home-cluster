@@ -747,6 +747,48 @@ home-assistant:
                 - daikin_altherma
               name: "Daikin Altherma"
               manufacturer: "Daikin"
+          # Heating night setback (2026-12-15). Node-RED's Heating tab keeps
+          # its state retained on heating/schedule/state: the period (day or
+          # night), when it next changes, the day setpoint the morning will put
+          # back, and its last command. The daikin-controller answers each
+          # setpoint command on .../set/room_temperature/result (set,
+          # unchanged, rejected, failed; the rest as attributes). No
+          # expire_after: both publish only when something happens, so silence
+          # is normal. No device block on the three schedule sensors
+          # (sensor.heating_period, sensor.heating_next_change,
+          # sensor.heating_day_setpoint); the command result belongs to the
+          # Daikin device. Entries must reach Home Assistant in the order they
+          # appear here (the index merge pairs them by position with the PVC
+          # copy), so anything added later goes below this block.
+          - name: "Heating period"
+            unique_id: heating_schedule_period
+            state_topic: "heating/schedule/state"
+            value_template: "{{ `{{ value_json.period }}` }}"
+            icon: mdi:weather-night
+          - name: "Heating next change"
+            unique_id: heating_schedule_next_change
+            state_topic: "heating/schedule/state"
+            value_template: "{{ `{{ value_json.next_change }}` }}"
+            device_class: timestamp
+            icon: mdi:clock-outline
+          - name: "Heating day setpoint"
+            unique_id: heating_schedule_day_setpoint
+            state_topic: "heating/schedule/state"
+            value_template: "{{ `{{ value_json.day_setpoint }}` }}"
+            device_class: temperature
+            unit_of_measurement: "°C"
+            icon: mdi:thermostat
+          - name: "Last setpoint command"
+            unique_id: daikin_altherma_last_setpoint_command
+            state_topic: "daikin/altherma/set/room_temperature/result"
+            value_template: "{{ `{{ value_json.status }}` }}"
+            json_attributes_topic: "daikin/altherma/set/room_temperature/result"
+            icon: mdi:send-check
+            device:
+              identifiers:
+                - daikin_altherma
+              name: "Daikin Altherma"
+              manufacturer: "Daikin"
         binary_sensor:
           # Booleans from daikin/altherma/state; a JSON true renders as "True".
           - name: "Space heating"

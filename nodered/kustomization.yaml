@@ -47,4 +47,5 @@ configMapGenerator:
       - flows/12-last-will-and-testament.json
       - flows/13-alexa-initializer.json
       - flows/14-workbench.json
+      - flows/15-heating.json
   # END nodered-flows
