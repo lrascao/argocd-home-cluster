@@ -14,7 +14,7 @@ step in either direction.
 | `gitops/seed.js` | the `gitops-seed` initContainer: puts git's flows and palette on the PVC before Node-RED starts |
 | `bin/nr` | the laptop side: `pull`, `check`, `diff`, `status` (reads the cluster, never writes to it) |
 | `kustomization.yaml` | turns the files above into ConfigMaps whose name changes with their content |
-| `configmap.yaml` | `settings.js` (unchanged by any of this) |
+| `configmap.yaml` | `settings.js`; not generated, so a change to it alone restarts nothing (see "Context") |
 
 Requirements for `bin/nr`: node and kubectl with a context on the cluster. Run
 it from anywhere: `nodered/bin/nr <command>`.
@@ -162,6 +162,20 @@ Install, update or remove nodes from the editor's Manage palette, then
 `palette/package.json`, run `npm install --package-lock-only` in `palette/`,
 push; `gitops-seed` runs `npm ci` at the next start. Never run npm inside the
 pod: that is a second writer on the userDir.
+
+## Context
+
+`contextStorage` in `settings.js` has two stores. `default` is memory, as it
+always was: `flow.get(k)` and `global.get(k)` (`global.isNight` included) are
+lost on a restart, as before. `file` (`localfilesystem`, under
+`/nodered/data/context/`, flushed every 30 s and on a clean stop) is opt-in,
+by naming it: `flow.get(k, 'file')`. Use it for state a restart must not lose;
+the VMC tab's night low-flow controller is the first user. Like the
+credentials, it lives only on the PVC, and `gitops-seed` leaves it alone.
+
+`configmap.yaml` is a plain ConfigMap, not a generated one, so a change to
+`settings.js` alone does not roll the pod: push it with a flow change, or
+restart Node-RED yourself.
 
 ## Traps
 

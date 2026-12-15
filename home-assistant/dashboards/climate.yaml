@@ -159,6 +159,46 @@ views:
         hours_to_show: 168
         entities:
           - sensor.hrv_efficiency
+      # VMC night low flow: what Node-RED's VMC tab is doing with the box.
+      # Its settings (window, season, on/off) are constants in that tab, shown
+      # here read-only. Changing the mode here by hand counts as a manual
+      # change: Node-RED leaves it until the end of that night's window.
+      - type: entities
+        title: Night low flow
+        entities:
+          - entity: sensor.vmc_night_low_flow_status
+            name: Node-RED controller
+            secondary_info: last-changed
+          - type: attribute
+            entity: sensor.vmc_night_low_flow_status
+            attribute: window
+            name: Window
+          - type: attribute
+            entity: sensor.vmc_night_low_flow_status
+            attribute: season
+            name: Season
+          - type: attribute
+            entity: sensor.vmc_night_low_flow_status
+            attribute: override_until
+            name: Left alone until
+            format: datetime
+          - type: attribute
+            entity: sensor.vmc_night_low_flow_status
+            attribute: pending
+            name: Command in flight
+          - type: divider
+          - entity: select.attic_ducobox_ventilation_state
+            name: DucoBox mode
+          - entity: sensor.attic_ducobox_target_flow_level
+            name: Target flow
+      - type: history-graph
+        title: Night low flow (48h)
+        hours_to_show: 48
+        entities:
+          - entity: sensor.attic_ducobox_target_flow_level
+            name: Target flow
+          - entity: sensor.vmc_night_low_flow_status
+            name: Controller
   # Everything the controller publishes, plus the derived signals. Raw states
   # are kept 10 days, so the 7-day graphs are as far back as they can go; the
   # derived sensors start from the day they were deployed (2026-12-14).

@@ -789,6 +789,23 @@ home-assistant:
                 - daikin_altherma
               name: "Daikin Altherma"
               manufacturer: "Daikin"
+          # VMC night low flow (2026-12-15): what Node-RED's VMC tab
+          # (nodered/flows/11-vmc.json) is doing with the DucoBox -- idle, low,
+          # lowering, restoring, manual_override, low_by_hand, failed, disabled,
+          # duco_unreachable -- with the details as attributes: the box's mode
+          # and target flow, whether CNT1 is its own, the manual override's end,
+          # the command in flight, and the settings (window, season), which live
+          # in that tab, not here. It republishes every minute, so expire_after
+          # blanks it within five if Node-RED stops. No device block, so the
+          # entity_id is sensor.vmc_night_low_flow_status. Appended at the end
+          # of mqtt.sensor for the index-merge reason above.
+          - name: "VMC night low flow status"
+            unique_id: vmc_night_low_flow_status
+            state_topic: "vmc/night-low-flow/status"
+            value_template: "{{ `{{ value_json.state }}` }}"
+            json_attributes_topic: "vmc/night-low-flow/status"
+            icon: mdi:fan-clock
+            expire_after: 300
         binary_sensor:
           # Booleans from daikin/altherma/state; a JSON true renders as "True".
           - name: "Space heating"

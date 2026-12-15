@@ -225,11 +225,22 @@ data:
           // provided here will enable file-based context that flushes to disk every 30 seconds.
           // Refer to the documentation for further options: https://nodered.org/docs/api/context/
           //
-          //contextStorage: {
-          //    default: {
-          //        module:"localfilesystem"
-          //    },
-          //},
+          //
+          // 2026-12-15: `default` stays in memory, exactly as before, so every
+          // flow that calls flow.get(k) / global.get(k) behaves as it always
+          // has (global.isNight included). `file` is opt-in, by naming it:
+          // flow.get(k, 'file'). The VMC tab's night low-flow controller keeps
+          // what must survive a restart there (CNT1 is its own, tonight's
+          // manual override, the command in flight). On disk under
+          // /nodered/data/context/, flushed every 30 s and on a clean stop.
+          contextStorage: {
+              default: {
+                  module: "memory"
+              },
+              file: {
+                  module: "localfilesystem"
+              },
+          },
 
           // The following property can be used to order the categories in the editor
           // palette. If a node's category is not in the list, the category will get

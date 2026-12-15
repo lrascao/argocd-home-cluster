@@ -138,5 +138,184 @@
         "x": 950,
         "y": 120,
         "wires": []
+    },
+    {
+        "id": "cf6b1e95e34b86bb",
+        "type": "comment",
+        "z": "35863fc48fc50882",
+        "name": "Night low flow controller (see info)",
+        "info": "Night low flow: the DucoBox at its continuous low level (CNT1, 15%) on winter evenings, against the neighbours' wood smoke, and back to AUTO (30%) after.\n\n**Settings** (window, season, on/off, first evening) are the constants at the top of the \"night low flow controller\" function, with every rule under them. Change one there, Deploy, then `nr pull` it into git.\n\nIt reads nothing from Home Assistant. It publishes what it is doing to vmc/night-low-flow/status (retained, every minute), which is sensor.vmc_night_low_flow_status there, on the Climate dashboard's HRV view. Trouble goes to Telegram.",
+        "x": 340,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "2e180ec21a649582",
+        "type": "inject",
+        "z": "35863fc48fc50882",
+        "name": "poll every 20s",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "20",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "10",
+        "topic": "duco",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 320,
+        "wires": [
+            [
+                "fc3662839547d7d0"
+            ]
+        ]
+    },
+    {
+        "id": "fc3662839547d7d0",
+        "type": "http request",
+        "z": "35863fc48fc50882",
+        "name": "GET /info/nodes",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "https://duco_424b9b.home/info/nodes",
+        "tls": "duco_tls",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 420,
+        "y": 320,
+        "wires": [
+            [
+                "5ee21d187e45be40"
+            ]
+        ]
+    },
+    {
+        "id": "653cf846bb4891b4",
+        "type": "inject",
+        "z": "35863fc48fc50882",
+        "name": "tick every 60s",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "60",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "15",
+        "topic": "tick",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 380,
+        "wires": [
+            [
+                "5ee21d187e45be40"
+            ]
+        ]
+    },
+    {
+        "id": "5ee21d187e45be40",
+        "type": "function",
+        "z": "35863fc48fc50882",
+        "name": "night low flow controller",
+        "func": "// VMC night low flow (2026-12-15). The tab's comment node has the why.\n//\n// The DucoBox goes to CNT1 (continuous low, 15%) for the evening WINDOW in\n// SEASON, so less of the neighbours' wood smoke is drawn in, and back to AUTO\n// (30%) after.\n//\n// ---- settings: change them here, Deploy, then `nr pull` into git ----------\nconst ENABLED = true;                              // false: never lowers; a CNT1 of its own goes back to AUTO\nconst WINDOW = { start: '17:30', end: '01:00' };   // Europe/Lisbon; may cross midnight\nconst SEASON = { from: '11-01', until: '03-31' };  // MM-DD, judged by the evening the window starts\nconst NOT_BEFORE = '2026-12-16';                   // first evening it acts (YYYY-MM-DD); '' for no limit\n// ----------------------------------------------------------------------------\n//\n// Later, when the condition is an outdoor PM2.5 reading instead of the clock,\n// scheduled() is the one function that changes.\n//\n// It is a reconciler, not a timer: every input re-reads the box, and a command\n// goes out only when the box is not where it should be. So a restart at any\n// moment, or the box away at 17:30 or 01:00, ends in the right state as soon\n// as both are back, and nothing is sent in a loop.\n//\n// Inputs, by msg.topic:  duco  GET /info/nodes, every 20 s\n//                        post  the box's answer to a command\n//                        tick  every 60 s: the check after the window, status\n// Outputs: 1 command (POST /action/nodes/1), 2 status (retained MQTT,\n// sensor.vmc_night_low_flow_status in Home Assistant), 3 Telegram.\n//\n// Rules:\n//   * Lower only from AUTO, and confirm every command on the box's own\n//     reading: state AND FlowLvlTgt. Unconfirmed after 60 s: send again, at\n//     most 3 times, then Telegram. CNT1 never expires on this box, so a\n//     failed return to AUTO matters.\n//   * Manual changes win. The box leaving CNT1 during the window, or being\n//     in anything but AUTO/CNT1 when the window wants it low, leaves it alone\n//     until the end of that window (\"not again tonight\").\n//   * Outside the window, only a CNT1 of its own (\"owned\") goes back to AUTO.\n//   * 15 minutes after the end of the window, if the box is still not in AUTO\n//     after a night this was in charge of: one more round of retries, then\n//     Telegram 3 minutes later if it still is not.\n//\n// owned / the manual override / the command in flight / today's write count\n// are in the 'file' context store (settings.js contextStorage), so they\n// survive a restart. The box's state comes back with the next poll.\n\nconst STORE = 'file';\nconst LOW = 'CNT1';\nconst AUTO = 'AUTO';\nconst LEVEL = { CNT1: 15, AUTO: 30 };       // FlowLvlTgt this box reports for each\nconst DUCO_STALE_MS = 70 * 1000;            // polled every 20 s\nconst CONFIRM_MS = 60 * 1000;               // wait this long before sending again\nconst MAX_ATTEMPTS = 3;                     // per transition\nconst MAX_WRITES_PER_DAY = 20;              // the box allows 200; a normal night is 2\nconst CHECK_AFTER_END_S = 15 * 60;          // the \"01:15\" check\nconst ALERT_QUIET_MS = 30 * 60 * 1000;      // one Telegram per kind of trouble per half hour\nconst TZ = 'Europe/Lisbon';\n\nconst now = Date.now();\nconst fget = (k, d) => { const v = flow.get(k, STORE); return v === undefined ? d : v; };\nconst fset = (k, v) => flow.set(k, v, STORE);\nconst iso = (ms) => (ms ? new Date(ms).toISOString() : null);\n\n// Local wall-clock date and seconds since midnight. The container runs in UTC.\nfunction local(ms) {\n    const p = {};\n    const f = new Intl.DateTimeFormat('en-GB', {\n        timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',\n        hour: '2-digit', minute: '2-digit', second: '2-digit',\n    });\n    for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;\n    return { date: `${p.year}-${p.month}-${p.day}`, sec: +p.hour * 3600 + +p.minute * 60 + +p.second };\n}\nfunction hms(s) {\n    const m = /^(\\d{1,2}):(\\d{2})$/.exec(s);\n    if (!m) throw new Error(`WINDOW: \"${s}\" is not HH:MM`);\n    return +m[1] * 3600 + +m[2] * 60;\n}\nconst START_S = hms(WINDOW.start);\nconst END_S = hms(WINDOW.end);\nconst WRAPS = START_S > END_S;\n\n// Should the box be low at this moment, by the settings alone?\nfunction scheduled(ms) {\n    if (!ENABLED) return false;\n    const t = local(ms);\n    const inside = WRAPS ? (t.sec >= START_S || t.sec < END_S) : (t.sec >= START_S && t.sec < END_S);\n    if (!inside) return false;\n    // The evening this window started: yesterday, in the after-midnight part.\n    const evening = WRAPS && t.sec < END_S ? local(ms - 86400 * 1000).date : t.date;\n    if (NOT_BEFORE && evening < NOT_BEFORE) return false;\n    const md = evening.slice(5);\n    return SEASON.from <= SEASON.until\n        ? md >= SEASON.from && md <= SEASON.until\n        : md >= SEASON.from || md <= SEASON.until;\n}\n\n// Rebuilt after a restart.\nlet duco = context.get('duco') || null;\n\n// Survive a restart.\nlet owned = fget('owned', false);\nlet overrideUntil = fget('overrideUntil', 0);\nlet pending = fget('pending', null);        // { target, attempts, sentAt, gaveUp }\nlet writes = fget('writes', { date: '', n: 0 });\n\nconst today = local(now);\nconst tg = [];\n// One message per kind of trouble per half hour: a failed return to AUTO\n// gives up, retries at the check after the window and is checked again;\n// that is one night, one message.\nfunction alert(kind, text) {\n    const last = fget('alerted', {});\n    if (now - (last[kind] || 0) < ALERT_QUIET_MS) { node.warn(`not sent again: ${text}`); return; }\n    fset('alerted', { ...last, [kind]: now });\n    node.warn(`Telegram: ${text}`);\n    tg.push({ payload: { chatId: Number(env.get('TELEGRAM_CHAT_ID')), type: 'message', content: `VMC: ${text}` } });\n}\nlet cmd = null;\n\n// ---- inputs ----\n\nlet leftLow = false; // this poll saw the box leave CNT1\nif (msg.topic === 'duco') {\n    const n = msg.statusCode === 200 && Array.isArray(msg.payload?.Nodes)\n        ? msg.payload.Nodes.find((x) => x.Node === 1) : null;\n    const v = n?.Ventilation;\n    if (v && typeof v.State?.Val === 'string') {\n        const prev = duco && !duco.unreachable && now - duco.at <= DUCO_STALE_MS ? duco : null;\n        if (!prev && pending?.gaveUp) {\n            // Back after being unreachable (the board restarts itself weekly): one more round.\n            pending = { ...pending, gaveUp: false, attempts: 0, sentAt: 0 };\n        }\n        duco = { state: v.State.Val, level: v.FlowLvlTgt?.Val ?? null, at: now };\n        if (prev && prev.state === LOW && duco.state !== LOW) leftLow = true;\n    } else {\n        if (duco && !duco.unreachable) node.warn(`DucoBox unreachable: ${msg.statusCode} ${String(msg.payload).slice(0, 120)}`);\n        duco = { ...(duco || {}), unreachable: true };\n    }\n    context.set('duco', duco);\n} else if (msg.topic === 'post') {\n    const what = pending?.target ?? 'a command';\n    if (msg.statusCode === 429) {\n        if (pending) pending = { ...pending, gaveUp: true };\n        alert('refused', `the DucoBox refused ${what}: its daily write limit is used up (429). It reads ${duco?.state}.`);\n        node.warn(`POST ${what}: 429, write limit`);\n    } else if (msg.statusCode >= 200 && msg.statusCode < 300) {\n        node.log(`POST ${what}: ${JSON.stringify(msg.payload)}`);\n    } else {\n        node.warn(`POST ${what}: ${msg.statusCode} ${JSON.stringify(msg.payload).slice(0, 200)}`);\n    }\n} else if (msg.topic !== 'tick') {\n    return null;\n}\n\n// ---- where things stand ----\n\nconst ducoFresh = !!duco && !duco.unreachable && now - duco.at <= DUCO_STALE_MS;\nconst scheduleWants = scheduled(now);\n\nfunction nextEnd() {\n    let d = (END_S - today.sec + 86400) % 86400;\n    if (d === 0) d = 86400;\n    return now + d * 1000;\n}\nfunction manual(reason) {\n    owned = false;\n    pending = null;\n    overrideUntil = nextEnd();\n    node.log(`manual change: ${reason}; not lowering again until ${iso(overrideUntil)}`);\n}\nfunction send(target) {\n    if (!pending) pending = { target, attempts: 0, sentAt: 0, gaveUp: false };\n    if (pending.gaveUp || (pending.sentAt && now - pending.sentAt < CONFIRM_MS)) return;\n    if (pending.attempts >= MAX_ATTEMPTS) {\n        pending = { ...pending, gaveUp: true };\n        node.warn(`gave up on ${target} after ${MAX_ATTEMPTS} attempts; box reads ${duco.state} ${duco.level}%`);\n        alert(target, target === AUTO\n            ? `could not put the DucoBox back to AUTO: ${MAX_ATTEMPTS} tries, it still reads ${duco.state} at ${duco.level}%. CNT1 does not expire.`\n            : `could not lower the DucoBox to ${LOW}: ${MAX_ATTEMPTS} tries, it still reads ${duco.state} at ${duco.level}%.`);\n        return;\n    }\n    if (writes.date !== today.date) writes = { date: today.date, n: 0 };\n    if (writes.n >= MAX_WRITES_PER_DAY) {\n        pending = { ...pending, gaveUp: true };\n        alert('cap', `stopped sending commands: ${writes.n} today already (cap ${MAX_WRITES_PER_DAY}). Wanted ${target}; it reads ${duco.state}.`);\n        return;\n    }\n    writes = { date: today.date, n: writes.n + 1 };\n    pending = { ...pending, attempts: pending.attempts + 1, sentAt: now };\n    if (target === LOW) owned = true; // before the answer: a late readback must not orphan it\n    node.log(`sending ${target} (attempt ${pending.attempts}); box reads ${duco.state} ${duco.level}%`);\n    cmd = { topic: 'post', payload: { Action: 'SetVentilationState', Val: target } };\n}\n\n// ---- the check after the window ----\n// The first tick from 15 minutes after the end, once a day. Two hours of\n// slack, so the night the clocks go forward (01:00 does not exist) still gets it.\n\nif (msg.topic === 'tick') {\n    const checkSec = END_S + CHECK_AFTER_END_S;\n    if (today.sec >= checkSec && today.sec < checkSec + 7200 && fget('lastCheckDate', '') !== today.date) {\n        fset('lastCheckDate', today.date);\n        // A night this was in charge of: its own CNT1, or the schedule had it\n        // low just before the end.\n        const relevant = owned || scheduled(now - (today.sec - END_S + 60) * 1000);\n        if (relevant && !(ducoFresh && duco.state === AUTO)) {\n            if (owned && pending?.gaveUp) pending = { ...pending, gaveUp: false, attempts: 0, sentAt: 0 };\n            fset('notifyAt', now + 3 * 60 * 1000);\n            node.log('after the window: not back in AUTO; checking again in 3 minutes');\n        }\n    }\n}\n\n// ---- reconcile ----\n\nif (ducoFresh) {\n    if (pending && duco.state === pending.target && duco.level === LEVEL[pending.target]) {\n        node.log(`confirmed ${pending.target} (target flow ${duco.level}%) after ${pending.attempts} attempt(s)`);\n        if (pending.target === AUTO) owned = false;\n        pending = null;\n    }\n    if (leftLow && scheduleWants && now >= overrideUntil) {\n        manual(`${LOW} -> ${duco.state} during the window`);\n    }\n    const want = scheduleWants && now >= overrideUntil;\n    let target = null;\n    if (want) {\n        if (duco.state === AUTO) target = LOW;\n        else if (duco.state === LOW) { if (pending?.target === LOW) target = LOW; } // ours, level not confirmed yet\n        else manual(`found ${duco.state} during the window`);\n    } else if (owned) {\n        if (duco.state === LOW || (duco.state === AUTO && pending?.target === AUTO)) target = AUTO;\n        else { node.log(`released: box reads ${duco.state}, not ${LOW}; nothing to restore`); owned = false; }\n    }\n    if (pending && pending.target !== target) pending = null;\n    if (target) send(target);\n}\n\n// ---- the deferred Telegram of the check ----\n\nconst notifyAt = fget('notifyAt', 0);\nif (notifyAt && now >= notifyAt) {\n    fset('notifyAt', 0);\n    if (!(ducoFresh && duco.state === AUTO)) {\n        alert(AUTO, ducoFresh\n            ? `the DucoBox is still ${duco.state} (target flow ${duco.level}%) after the night window. `\n              + (owned ? 'Node-RED lowered it and could not undo it.' : 'It was set by hand, so Node-RED left it.')\n              + ' Continuous levels do not expire.'\n            : 'cannot reach the DucoBox to check it is back in AUTO after the night window.');\n    }\n}\n\n// ---- status ----\n\nlet state;\nif (!ducoFresh) state = 'duco_unreachable';\nelse if (pending?.gaveUp) state = 'failed';\nelse if (pending) state = pending.target === LOW ? 'lowering' : 'restoring';\nelse if (!ENABLED) state = 'disabled';\nelse if (!scheduleWants) state = duco.state === LOW ? 'low_by_hand' : 'idle';\nelse if (now < overrideUntil) state = 'manual_override';\nelse if (duco.state === LOW) state = owned ? 'low' : 'low_by_hand';\nelse state = 'idle';\n\nconst status = {\n    state,\n    box: duco?.state ?? null,\n    target_flow: duco?.level ?? null,\n    scheduled: scheduleWants,\n    owned,\n    override_until: overrideUntil > now ? iso(overrideUntil) : null,\n    pending: pending ? `${pending.target}, attempt ${pending.attempts}${pending.gaveUp ? ', gave up' : ''}` : null,\n    window: `${WINDOW.start}-${WINDOW.end}`,\n    season: `${SEASON.from} to ${SEASON.until}`,\n    enabled: ENABLED,\n    not_before: NOT_BEFORE || null,\n    writes_today: writes.date === today.date ? writes.n : 0,\n};\nconst key = JSON.stringify(status);\nlet statusMsg = null;\nif (msg.topic === 'tick' || key !== context.get('lastStatus')) {\n    context.set('lastStatus', key);\n    statusMsg = { topic: 'vmc/night-low-flow/status', retain: true, payload: { ...status, updated: iso(now) } };\n}\nconst colour = { failed: 'red', duco_unreachable: 'red', lowering: 'blue', restoring: 'blue', low: 'green', manual_override: 'yellow' };\nnode.status({ fill: colour[state] || 'grey', shape: 'dot', text: `${state} · ${status.box ?? '?'} ${status.target_flow ?? '?'}%` });\n\nfset('owned', owned);\nfset('overrideUntil', overrideUntil);\nfset('pending', pending);\nfset('writes', writes);\n\nreturn [cmd, statusMsg, tg.length ? tg : null];\n",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "outputLabels": [
+            "command",
+            "status",
+            "telegram"
+        ],
+        "x": 700,
+        "y": 360,
+        "wires": [
+            [
+                "a53493309f1cb4dd"
+            ],
+            [
+                "cc9cfb4ecb7c8833"
+            ],
+            [
+                "98903440c3f0576d"
+            ]
+        ]
+    },
+    {
+        "id": "a53493309f1cb4dd",
+        "type": "http request",
+        "z": "35863fc48fc50882",
+        "name": "POST /action/nodes/1",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "https://duco_424b9b.home/action/nodes/1",
+        "tls": "duco_tls",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 720,
+        "y": 440,
+        "wires": [
+            [
+                "5ee21d187e45be40"
+            ]
+        ]
+    },
+    {
+        "id": "cc9cfb4ecb7c8833",
+        "type": "mqtt out",
+        "z": "35863fc48fc50882",
+        "name": "status (retained)",
+        "topic": "",
+        "qos": "1",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "91c98ebe.dba36",
+        "x": 990,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "98903440c3f0576d",
+        "type": "telegram sender",
+        "z": "35863fc48fc50882",
+        "name": "send to home bot",
+        "bot": "df4b613e.56659",
+        "haserroroutput": false,
+        "outputs": 1,
+        "x": 990,
+        "y": 420,
+        "wires": [
+            []
+        ]
     }
 ]
