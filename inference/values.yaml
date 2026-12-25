@@ -106,6 +106,15 @@ local:
       # of an H100 is 70.8 GiB and will not hold these weights at all.
       memoryUtilization: 0.95
 
+      # DeepGEMM's FP8 kernels. FALSE on this card and it is not a preference:
+      # vLLM v0.27.1 claims sm_120 can use DeepGEMM and DeepGEMM only ships
+      # scale-factor layouts for sm_90a and sm_100, so an FP8 block-quantised
+      # load asserts "Unknown SF transformation" after reading every shard.
+      # Measured here 2026-12-25; see the long note in deployment.yaml.
+      # Set true if the H100 fallback is taken -- Hopper supports it for real,
+      # and it is the faster path there.
+      deepGemm: false
+
     # Qwen3-1.7B, stepped back DOWN from the 4B, and the reason is latency
     # rather than anything about the model's answers.
     #

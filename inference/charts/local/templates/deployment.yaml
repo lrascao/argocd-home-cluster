@@ -224,6 +224,36 @@ spec:
             - name: OMP_NUM_THREADS
               value: {{ .Values.vllm.threads | quote }}
             {{- end }}
+            {{- if and .Values.vllm.gpu.enabled (not .Values.vllm.gpu.deepGemm) }}
+            # DeepGEMM off, because vLLM claims this card can use it and the
+            # card cannot. Both default to 1 in v0.27.1's envs.py, and the
+            # support probe in vllm/utils/deep_gemm.py accepts device
+            # capability FAMILY 100 *or* 120 -- so an RTX PRO 6000 (GB202,
+            # sm_120) is treated like a B100/B200 (sm_100). DeepGEMM itself
+            # only carries scale-factor layouts for sm_90a and sm_100, so
+            # loading an FP8 block-quantised checkpoint dies at the very end
+            # of weight post-processing, after all 40 shards have been read:
+            #
+            #   RuntimeError: Assertion error
+            #   (deepgemm-src/csrc/apis/layout.hpp:60): Unknown SF transformation
+            #
+            # measured on this card 2026-12-25. Two switches because there are
+            # two paths and this model is MoE: VLLM_USE_DEEP_GEMM is the dense
+            # linear layers (the one that asserted, via
+            # DeepGemmFp8BlockScaledMMKernel) and VLLM_MOE_USE_DEEP_GEMM is the
+            # expert GEMMs, which the log showed selecting the DEEPGEMM backend
+            # out of AITER/FLASHINFER_*/TRITON/MARLIN. With both off it falls
+            # to CUTLASS or Triton, which compile for sm_120.
+            #
+            # CARD-DEPENDENT, which is why it is a value and not hardcoded: on
+            # the H100 fallback DeepGEMM is genuinely supported (sm_90a) and
+            # turning it off there would cost speed for nothing. Set
+            # gpu.deepGemm true when moving back to Hopper.
+            - name: VLLM_USE_DEEP_GEMM
+              value: "0"
+            - name: VLLM_MOE_USE_DEEP_GEMM
+              value: "0"
+            {{- end }}
             - name: VLLM_LOGGING_LEVEL
               value: INFO
           ports:
