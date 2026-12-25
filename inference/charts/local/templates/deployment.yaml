@@ -152,12 +152,31 @@ spec:
             # NOT `auto`, which is what an FP8 checkpoint would want: for
             # Qwen3-32B-AWQ, config.json says torch_dtype float16, so `auto`
             # here resolves to fp16 and is a real change in the arithmetic
-            # rather than a no-op. If this chart ever serves an FP8 model,
-            # gate the flag on .Values.vllm.gpu.enabled and pass auto on the
-            # GPU branch only -- the comment above about AVX-512 is about the
-            # CPU path and does not travel.
+            # rather than a no-op.
+            #
+            # DONE, 2026-12-25, exactly as this note asked: the chart now
+            # serves an FP8 model, so the GPU branch passes auto and lets the
+            # checkpoint declare its own dtype. Forcing bfloat16 against an
+            # FP8 build is what this was warning about -- it either defeats
+            # the native FP8 path or is refused outright, and on Blackwell
+            # the native path is the whole point (FP8 Tensor 2.00 PFLOPS).
+            # bfloat16 stays on the CPU branch, where AVX-512 is the reason.
             - --dtype
-            - bfloat16
+            - {{ if .Values.vllm.gpu.enabled }}auto{{ else }}bfloat16{{ end }}
+            {{- if .Values.vllm.gpu.enabled }}
+            # The fraction of VRAM vLLM may claim, weights AND KV together.
+            # Stated rather than left at the 0.9 default because on a 96 GB
+            # card 0.9 is 80.47 GiB, and 74.9 GiB of FP8 weights leaves 5.57
+            # GiB -- which is 243,194 tokens of this model's 24 KiB/token KV,
+            # about 19k SHORT of its 262,144 window. vLLM would start happily
+            # and silently serve a smaller context than maxLen asks for.
+            #
+            # It is a fraction, so it does not travel between cards: 0.95 of
+            # an 80 GB H100 is 70.8 GiB and will not hold these weights at
+            # all. Read it together with gpu.model.
+            - --gpu-memory-utilization
+            - {{ .Values.vllm.gpu.memoryUtilization | quote }}
+            {{- end }}
             # On by default in the V1 engine, and stated anyway because this is
             # the single load-bearing latency setting on a CPU backend rather
             # than an optimisation. Prefill runs at ~148 tok/s here, so whether

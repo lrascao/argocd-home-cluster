@@ -83,8 +83,28 @@ local:
       # session boots, the node reads Ready, and this pod waits for a label
       # nothing has. l40s for GPU-SPOT-8xCPU-64GB-1xL40S,
       # h100-80gb-hbm3 for GPU-SPOT-12xCPU-240GB-1xH100.
-      model: l40s
+      #
+      # NOT THE L40S, EITHER WAY. The 46 GB card cannot hold this model in any
+      # build, so config.yaml's L40S fallback now means changing the model too.
+      #
+      # RTX PRO 6000 Blackwell Server Edition, 2026-12-25: 96 GB GDDR7,
+      # 1.6 TB/s, EUR 1.15/h spot against the H100's 1.79 -- MORE memory for
+      # 64% of the price, at 48% of the bandwidth. 96 GB is what lets the
+      # model below be the official FP8 checkpoint instead of a community
+      # int4 quant, which is the actual reason to want this card.
+      #
+      # The label is the WHOLE sanitised nvidia-smi name, and this one is
+      # long: "NVIDIA RTX PRO 6000 Blackwell Server Edition" sanitises to
+      # exactly the string below (37 chars, inside the 63 limit). A bare
+      # rtx-pro-6000 matches nothing and parks the pod on a billed card.
+      model: rtx-pro-6000-blackwell-server-edition
       count: 1
+      # Fraction of VRAM vLLM may claim, weights and KV together. 0.95 rather
+      # than the 0.9 default because 0.9 of 96 GB leaves 5.57 GiB after FP8
+      # weights -- 19k tokens short of this model's window, served silently.
+      # See the flag's note in deployment.yaml. PER-CARD, not portable: 0.95
+      # of an H100 is 70.8 GiB and will not hold these weights at all.
+      memoryUtilization: 0.95
 
     # Qwen3-1.7B, stepped back DOWN from the 4B, and the reason is latency
     # rather than anything about the model's answers.
@@ -127,23 +147,60 @@ local:
     # Do not lower maxLen to make room. That is the knob that failed first
     # here and it fails as a 500 per request, not as an OOM.
     model:
-      # Qwen3-32B, AWQ 4-bit (18.0 GiB) -- chosen over the FP8 build (~33 GB)
-      # for the reason the 14B measurement exposed: generation here is
-      # bandwidth-bound, so halving the bytes per token is what buys speed.
-      # L40S at ~864 GB/s over ~19 GB puts the ceiling near 45 tok/s, against
-      # 26 measured for the 14B in BF16. vLLM detects AWQ from the model's
-      # own config; no quantization flag is needed.
+      # Qwen3-Coder-Next, FP8 (74.9 GiB of 89.4 raw) -- 80B total, 3B active,
+      # SWE-bench Verified ~70.6 (secondary sources, not the paper), Apache
+      # 2.0, 256K native context.
       #
-      # STAYING HERE DELIBERATELY, 2026-11-05, after costing out the step up.
-      # The workload is tool dispatch on short prompts -- shopping lists via
-      # continente-mcp, market reads via polymarket-mcp, replies via
-      # whatsapp-mcp -- so the model picks one of ~17 tools, fills its
-      # parameters and says one sentence. A 32B is already past what that
-      # needs, every failure on this path so far has been plumbing rather
-      # than capability, and continente-mcp drives a real logged-in browser
-      # session, which makes a silently-dropped tool call the expensive
-      # failure. A newer model re-opens exactly that risk for a quality gain
-      # nothing here would notice.
+      # THE OFFICIAL CHECKPOINT, which only became possible on 2026-12-25 by
+      # moving to the 96 GB card. On the H100's 74.5 GiB this build missed by
+      # 0.4 GiB -- weights alone, before a byte of KV -- and the fallback was
+      # a community int4 quant at 39.2 GiB. Two problems went away with it:
+      # the provenance of `qtum/Qwen3-Coder-Next-AWQ` (~65k downloads), and
+      # the dequantise kernel. vLLM CMakeLists.txt is explicit that "the
+      # machete kernels only work on hopper", so the int4 path this replaced
+      # would have fallen to some other kernel on sm_120 -- and a slow result
+      # would have read as "the card is slow" when it meant "the int4 kernel
+      # is Hopper-tuned". FP8 has no dequantise step to get wrong, and
+      # Blackwell runs it natively at 2.00 PFLOPS.
+      #
+      # Going back to int4 is a two-field revert (name, servedName) plus the
+      # storage ceilings. Keep that in mind before blaming the checkpoint.
+      #
+      # CHOSEN FOR CLAUDE CODE, 2026-12-22, which is a different workload from
+      # the one the 32B was kept for. Claude Code sends ~32k tokens of system
+      # prompt and tool definitions before the user types, then runs long
+      # multi-turn tool loops; the previous note's "17-way dispatch on short
+      # prompts" does not describe it. See the maxLen note: this model's
+      # hybrid attention is what makes that preamble affordable.
+      #
+      # It replaces Qwen3-32B-AWQ (18.0 GiB), which was kept deliberately on
+      # 2026-11-05 for the shopping/market/whatsapp agents. THAT REASONING
+      # STILL HOLDS FOR THEM -- a silently-dropped tool call is expensive when
+      # continente-mcp drives a real logged-in browser session. If the agents
+      # misbehave on this checkpoint, going back is a four-field revert
+      # (name, servedName, maxLen, parser), not a redesign.
+      #
+      # THE QUESTION THIS SESSION EXISTS TO ANSWER. On 2026-11-05 the 32B
+      # dense AWQ ran KERNEL-bound on the H100 at 45% of its bandwidth
+      # ceiling -- ~1,497 GB/s effective out of 3,350. If a quantised model
+      # tops out near 1.5 TB/s, then most of the H100's bandwidth was never
+      # reachable, and this card's 1.6 TB/s peak sits right at that measured
+      # effective rate for 64% of the price.
+      #
+      # FP8 is the honest test of that, because it has no dequantise step: it
+      # should be genuinely bandwidth-bound, which is where the H100's 3.35
+      # TB/s is real and this card should lose. So expect the H100 to win on
+      # tok/s and this card to win on EUR per token, and the useful number is
+      # the ratio, not either figure alone. Measure single-stream and at 32
+      # concurrent, same method as the L40S/H100 tables in the plan doc.
+      #
+      # RISK, unresolved from here: sm_120 is in v0.27.1's
+      # CUDA_SUPPORTED_ARCHS (7.5;8.0;8.6;8.7;8.9;9.0;10.0;10.7;11.0;12.0,
+      # with 12.0f/12.0a family targets), so the pinned image does build
+      # kernels for this card. But the SM120 bug reports found upstream were
+      # against vLLM 0.13-0.17 and nobody here has run 0.27.1 on Blackwell.
+      # If it dies at startup, that is the first thing to suspect, and the
+      # H100 plan in config.yaml is one comment-swap away.
       #
       # What was evaluated, with real safetensors sizes, against 74.5 GiB of
       # H100 -- keep this list, the sizes are the hard part:
@@ -162,59 +219,70 @@ local:
       # any of them without a bump.
       #
       # IF THIS EVER CHANGES, the tool parser changes with it in the same
-      # edit -- see the parser note below. Qwen3.5 wants qwen3_xml, the exact
-      # opposite of this checkpoint's answer, and getting it wrong is an
-      # HTTP 200 with the call as plain text.
+      # edit -- see the parser note below. It already did once: this move
+      # took the parser from hermes to qwen3_coder, and getting it wrong is
+      # an HTTP 200 with the call as plain text.
       #
-      # The more interesting experiment for this workload is DOWNWARD: a
-      # 9B-class model from the 3.5 generation would be a fraction of the
-      # bytes and several times faster, and 17-way tool dispatch on short
-      # prompts is unlikely to notice. Untested.
-      name: Qwen/Qwen3-32B-AWQ
+      # THE BETTER BUY MAY BE SMALLER, and it is blocked on one thing.
+      # Qwen3.6-35B-A3B-FP8 is 34.9 GiB and reportedly scores 73.4 on
+      # SWE-bench Verified -- HIGHER than this at half the size, in FP8,
+      # which sidesteps the dequantise question entirely on Hopper. But
+      # Qwen3_6MoeForCausalLM is NOT in the pinned v0.27.1 registry, and the
+      # vLLM image bumps together with the CPU one above, so taking it costs
+      # the voice path a version move too. Qwen4-35B-A3B-FP8 (56.0 GiB, 1M
+      # context) is the same story and wants its own image tag.
+      name: Qwen/Qwen3-Coder-Next-FP8
       # CLIENT-VISIBLE CONTRACT. This is the OpenAI model id, so every caller
       # that names it 404s if it changes -- Home Assistant's
       # openai_conversation model field and
       # `diagrid managed-agent update agent1 --llm-model`.
-      servedName: qwen3-32b-awq
-      # 40960 -- the model's own max_position_embeddings, so this is the
-      # ceiling rather than a choice. NOT a leftover: this checkpoint reports
-      # max_position_embeddings=40960 and vLLM REFUSES TO START above it, so
-      # the 262144 that suited the 3.5 MoE is a startup failure here.
       #
-      # It was 8192, which is plenty for a chat client and nowhere near enough
-      # for an agentic one. Claude Code sends its system prompt and tool
-      # definitions on every request: 129,497 characters, ~32k tokens, before
-      # the user has typed anything. Add the 8192 output tokens it asks for
-      # and a single "hello" needs ~40k of context, so every request failed
-      # with a 500 out of /v1/messages:
+      # IT JUST CHANGED, so both of those are now stale and will 404 on the
+      # next session until they are repointed. Nothing breaks before then:
+      # with no GPU node this pod is Pending and neither caller has an LLM
+      # anyway. Repoint them in the same session that first serves this, or
+      # voice and the Catalyst agents fail with no error worth reading.
+      # vLLM takes several names after --served-model-name, so keeping the
+      # old id as an alias is a one-line template change if this churns again.
+      servedName: qwen3-coder-next-fp8
+      # 262144 -- this checkpoint's own max_position_embeddings, so again the
+      # ceiling rather than a choice, and this time the ceiling is generous.
+      # It was 40960 under Qwen3-32B, whose ceiling that was.
       #
-      #   maximum context length is 8192 tokens. However, you requested 8192
-      #   output tokens and your prompt contains 129497 characters
+      # THE REASON THE WHOLE WINDOW IS AFFORDABLE is the hybrid attention, and
+      # it is worth the arithmetic. config.json: 48 layers with
+      # full_attention_interval 4, so only 12 layers carry per-token KV --
+      # the other 36 are linear attention with CONSTANT state. KV per token is
+      # therefore 2 x 12 layers x 2 kv-heads x 256 head-dim x 2 B = 24 KiB,
+      # against Qwen3-32B's 256 KiB on all 64 of its layers:
       #
-      # That was Claude Code as a client, not the workloads this actually
-      # serves -- HA voice and the MCP agents send a few hundred tokens.
+      #    40,960 tokens ->  0.9 GiB     (the 32B needed 10.0 GiB for this)
+      #   131,072 tokens ->  3.0 GiB
+      #   262,144 tokens ->  6.0 GiB     <- the entire native window
       #
-      # KV cost here is 2 x 64 layers x 8 kv-heads x 128 head-dim x 2 B
-      # = 256 KiB per token, which is why the H100 held 211,552 tokens
-      # (51.6 GiB) after 18.0 GiB of weights at the default 0.9 utilisation.
+      # The full 256K context costs less KV than the old 40k did. With 39.2
+      # GiB of weights that leaves ~29 GiB spare after the window is paid for.
       #
-      # Raising this is not free -- see kvCacheSpaceGiB below, which has to
-      # move with it on the CPU backend, and the prefill cost in the plan doc.
+      # WHAT THIS FIXES FOR CLAUDE CODE. It sends its system prompt and tool
+      # definitions on every request -- 129,497 characters, ~32k tokens,
+      # before the user types. Against the 32B that was 80% of the window and
+      # produced a 500 on the very first turn:
       #
-      # And 40960 is a CEILING, not a dial. 40961 was tried and vLLM refused
-      # to start:
+      #   maximum context length is 40960 tokens. However, you requested 32000
+      #   output tokens and your prompt contains at least 8961 input tokens,
+      #   for a total of at least 40961 tokens.
       #
-      #   User-specified max_model_len (40961) is greater than the derived
-      #   max_model_len (max_position_embeddings=40960)
+      # 8961 + 32000 = 40961, failing by one token, which is what forced
+      # CLAUDE_CODE_MAX_OUTPUT_TOKENS down to 8192 on the client side (see
+      # ansible-local-network docs/inference-lab-and-healthcheck.md,
+      # "Pointing Claude Code at it"). At 262144 the preamble is 12% of the
+      # window and the client cap can go back to its 32000 default.
       #
-      # There is a VLLM_ALLOW_LONG_MAX_MODEL_LEN=1 override, and it is a trap
-      # here: this model uses RoPE, and positions beyond the trained maximum
-      # produce nan rather than an error. The way past 40960 is rope scaling
-      # (YaRN), with its own KV cost, not a +1.
-      #
-      # If a client needs prompt + max_tokens to fit, the number that has to
-      # come down is the client's max_tokens.
-      maxLen: 40960
+      # Still a CEILING, not a dial: vLLM refuses to start above a model's
+      # max_position_embeddings, and VLLM_ALLOW_LONG_MAX_MODEL_LEN=1 is a
+      # trap -- positions past the trained maximum produce nan rather than an
+      # error. Past 262144 the answer is rope scaling, not a +1.
+      maxLen: 262144
 
       # Qwen3 is a hybrid reasoning model and its chat template turns
       # thinking ON unless told otherwise. For a voice assistant that is not
@@ -251,6 +319,12 @@ local:
       # scope: voice is the anchor workload here. Anything that genuinely
       # wants Qwen3 to think can pass chat_template_kwargs itself, since a
       # per-request value overrides this default.
+      # INERT ON THIS CHECKPOINT, kept for intent. Coder-Next has no thinking
+      # mode at all: its chat_template.jinja contains neither enable_thinking
+      # nor <think>, so the kwarg this renders is an unused Jinja variable.
+      # Left false because that is still what we want, and because flipping
+      # it to true would read as "thinking wanted". If vLLM ever objects to
+      # the unknown kwarg at startup, this is the first thing to drop.
       thinking: false
 
       # Tool calling. Grouped because the two are one decision: the parser is
@@ -349,7 +423,16 @@ local:
         #   curl -s https://huggingface.co/<repo>/raw/main/chat_template.jinja \
         #     | grep -c '<function='
         # Non-zero means qwen3_xml; only <tool_call> with JSON means hermes.
-        parser: hermes
+        # MOVED hermes -> qwen3_coder WITH THE MODEL, 2026-12-22, and checked
+        # by the curl above rather than inferred: Coder-Next's
+        # chat_template.jinja has 2 hits for '<function=', so it emits the
+        # NESTED form, which hermes cannot read. qwen3_coder is the flag
+        # Qwen's own card and the vLLM recipe give, and it is present in the
+        # pinned v0.27.1 parser registry -- verified, along with
+        # Qwen3NextForCausalLM in the model registry, so this needs NO image
+        # bump. Test tool_choice auto, never a forced choice: a forced choice
+        # is guided decoding and never reaches the parser at all.
+        parser: qwen3_coder
 
     # GiB for the emptyDir the weights land in. Stated rather than left to
     # the template's `| default 40`, which is what it was before and which
@@ -359,12 +442,19 @@ local:
     # different direction, the smaller of the two is what actually binds, and
     # overrunning EVICTS the pod mid-download with no other warning.
     #
-    # 40 is right for an 18.0 GiB model. Anything larger needs BOTH this and
-    # the ephemeral-storage limit raised together -- Qwen3.5-35B-A3B at FP8
-    # is 34.9 GiB, which would fit inside 40 with 5 GiB of slack and is
-    # exactly the size where this bites quietly. Node disk is not the
-    # constraint: the cloud node's storage.size is 150 (GB).
-    weightsVolumeGi: 40
+    # 90, because the FP8 checkpoint is 74.9 GiB -- it was 60 for the 39.2
+    # GiB int4 build, and 40 before that. THIS IS THE CASE THE NOTE ABOVE
+    # WARNED ABOUT, twice over: a ceiling that merely fails to refuse the
+    # model evicts the pod near the END of a download, on a card billed by
+    # the hour, with nothing in the logs but a disappearing pod. This and
+    # the ephemeral-storage limit below move together; the request moves too,
+    # because that one is the scheduler's.
+    #
+    # Node disk is now worth checking rather than assuming: storage.size is
+    # 150 (GB) = 139.7 GiB, and 90 GiB of weights plus ~30 GB of image
+    # layers (containerd keeps compressed and unpacked) leaves roughly 24 GB
+    # spare. It fits. One more model generation and it will not.
+    weightsVolumeGi: 90
 
     # GiB, and explicit. vLLM defaults this to 4 GiB when unset; on the
     # 7.98 GiB box this replaced, that default plus weights was the most
@@ -402,9 +492,9 @@ local:
     requests:
       cpu: "6"
       memory: 8Gi
-      # 24Gi, sized for an 18.0 GiB model. This is the number the SCHEDULER
+      # 80Gi, sized for the 74.9 GiB model. This is the number the SCHEDULER
       # uses, so it has to move with the model too -- not just the limits.
-      ephemeral-storage: 24Gi
+      ephemeral-storage: 80Gi
     limits:
       # No CPU limit on purpose: a cgroup quota throttles, and throttling a
       # token generator shows up directly as latency. The request is what
@@ -424,11 +514,12 @@ local:
       # both or the pod is OOMKilled the moment the cache fills -- which is a
       # failure at steady state under load, not at startup.
       memory: 16Gi
-      # 40Gi, and it moves with vllm.weightsVolumeGi above -- see the note
-      # there. The emptyDir holding the weights counts against this limit
-      # too, so the smaller of the two binds, and exceeding it EVICTS the pod
-      # rather than returning an error.
-      ephemeral-storage: 40Gi
+      # 90Gi, and it moves with vllm.weightsVolumeGi above -- see the note
+      # there, which now records the near-miss this pairing actually caught.
+      # The emptyDir holding the weights counts against this limit too, so
+      # the smaller of the two binds, and exceeding it EVICTS the pod rather
+      # than returning an error.
+      ephemeral-storage: 90Gi
 
   # Where this is allowed to run. Both halves are required and they do
   # different jobs: the toleration lets it onto the tainted cloud node, the
