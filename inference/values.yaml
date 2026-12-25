@@ -293,6 +293,15 @@ local:
       # error. Past 262144 the answer is rope scaling, not a +1.
       maxLen: 262144
 
+      # Most sequences served at once. 256 rather than vLLM's 1024 default
+      # because 1024 does not fit this model's Mamba cache (919 blocks at 0.95
+      # on 96 GB) and CUDA graph capture refuses to start -- see the note in
+      # deployment.yaml. 256 is eight times the heaviest concurrency this lab
+      # has ever measured (32), so the ceiling costs nothing real, and it is
+      # far enough below 919 to survive a model or utilisation change without
+      # another failed startup.
+      maxNumSeqs: 256
+
       # Qwen3 is a hybrid reasoning model and its chat template turns
       # thinking ON unless told otherwise. For a voice assistant that is not
       # a quality setting, it is a correctness one -- measured here against

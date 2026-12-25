@@ -143,6 +143,23 @@ spec:
             - "8000"
             - --max-model-len
             - {{ .Values.vllm.model.maxLen | quote }}
+            # Ceiling on concurrent sequences. vLLM defaults it to 1024,
+            # which was never a deliberate choice on either backend and is
+            # unreachable on both -- but on a HYBRID model it is fatal rather
+            # than merely optimistic. Qwen3-Next's Gated DeltaNet layers need
+            # one Mamba cache block per decode sequence, and only so many fit:
+            #
+            #   ValueError: max_num_seqs (1024) exceeds available Mamba cache
+            #   blocks (919) ... CUDA graph capture cannot proceed.
+            #
+            # measured here 2026-12-25, at 0.95 utilisation on a 96 GB card.
+            # It fires late, after weights load and torch.compile, so it costs
+            # a full startup to discover. The error suggests raising
+            # gpu-memory-utilization instead; do not -- 0.95 is already at the
+            # top of what this card leaves, and the ceiling that needs to come
+            # down is a number nothing here ever reaches.
+            - --max-num-seqs
+            - {{ .Values.vllm.model.maxNumSeqs | quote }}
             # BF16 on both backends, stated rather than defaulted so a change
             # of base image cannot quietly change the arithmetic. It is the
             # CPU backend's native dtype on AVX-512 and what avx512_vnni
